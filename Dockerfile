@@ -1,11 +1,11 @@
 # Build stage
-FROM eclipse-temurin:21-jdk-jammy AS build
+FROM eclipse-temurin:25-jdk-jammy AS build
 WORKDIR /src
 COPY . .
 RUN ./gradlew --no-daemon bootJar
 
 # Runtime stage: non-root user, no build tools, read-only friendly
-FROM eclipse-temurin:21-jre-jammy
+FROM eclipse-temurin:25-jre-jammy
 RUN groupadd --system shield && useradd --system --gid shield --home /app shield
 WORKDIR /app
 COPY --from=build /src/build/libs/*.jar app.jar
