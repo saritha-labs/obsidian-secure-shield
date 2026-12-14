@@ -1,0 +1,9 @@
+.gradle/
+build/
+out/
+*.env
+.env
+*.p12
+*.jks
+*.log
+.DS_Store

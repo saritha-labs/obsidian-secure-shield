@@ -1,0 +1,96 @@
+
+===== 1. Login as alice (MEMBER) =====
+{
+    "accessToken": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbGljZSIsInJvbGVzIjpbIk1FTUJFUiJdLCJpc3MiOiJvYnNpZGlhbi1zZWN1cmUtc2hpZWxkIiwidHlwIjoiYWNjZXNzIiwiZXhwIjoxNzk3MjQ0MjUzLCJpYXQiOjE3OTcyNDMzNTMsImp0aSI6IjBhMjAwNjBiLTJlMDYtNDc0Yi05MDY1LTc0NmVmMjRlM2JiNiJ9.yfwyEZDe47E7lnyyyCQV5Dt6gahNS5yGrOWpEF2ZsHQ",
+    "refreshToken": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbGljZSIsInJvbGVzIjpbIk1FTUJFUiJdLCJpc3MiOiJvYnNpZGlhbi1zZWN1cmUtc2hpZWxkIiwidHlwIjoicmVmcmVzaCIsImV4cCI6MTc5Nzg0ODE1MywiaWF0IjoxNzk3MjQzMzUzLCJqdGkiOiJjYWI0ZjVkMy1iNDUzLTQ2MjMtYTFjNS1jZDBiMjZlNWNmNzUifQ.pbduwQeT_9pG3B8yY-7JbvlC_W2KigVcGRFAO3qgZOc",
+    "tokenType": "Bearer",
+    "expiresInSeconds": 900
+}
+
+===== 2. Login as admin (ADMIN, for the refund step) =====
+{
+    "accessToken": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbiIsInJvbGVzIjpbIkFETUlOIl0sImlzcyI6Im9ic2lkaWFuLXNlY3VyZS1zaGllbGQiLCJ0eXAiOiJhY2Nlc3MiLCJleHAiOjE3OTcyNDQyNTMsImlhdCI6MTc5NzI0MzM1MywianRpIjoiYTQ1YWExMzQtNDY2OC00MzgyLThjOGQtZmJlMjg4YjY3ZDY2In0._Vfvq6ez7qgIRwQToPjgulMfI3KtgLL8fpoyclQ2Mcw",
+    "refreshToken": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbiIsInJvbGVzIjpbIkFETUlOIl0sImlzcyI6Im9ic2lkaWFuLXNlY3VyZS1zaGllbGQiLCJ0eXAiOiJyZWZyZXNoIiwiZXhwIjoxNzk3ODQ4MTUzLCJpYXQiOjE3OTcyNDMzNTMsImp0aSI6IjgzYjNmZDgyLWMwOTgtNDI5MS05ZTI3LTM1NTVlMWU2OTdiNiJ9.UHGCxTpcJBPRTKn6CEphSGt5L48Hyoz3pn61J_5D1O8",
+    "tokenType": "Bearer",
+    "expiresInSeconds": 900
+}
+
+===== 3. Tokenize a card: a provider token only, never a PAN =====
+{
+    "id": "38bc6d31-fcf9-4e92-af06-19ab9fc5aea8",
+    "brand": "Visa",
+    "last4": "4242",
+    "expMonth": 12,
+    "expYear": 2027,
+    "expired": false
+}
+
+===== 4. Charge 4.00 USD (above the SCA threshold of 1.00) -> REQUIRES_ACTION =====
+{
+    "transactionId": "36dd9e01-79bd-4b8c-afb4-ae46244a5df9",
+    "status": "REQUIRES_ACTION",
+    "amount": "4.00",
+    "currency": "USD",
+    "cardLast4": "4242",
+    "providerReference": "ch_6cc2fef65c8f497f86b78a5c70dd964d",
+    "requiresAction": true,
+    "nextActionUrl": "https://3ds.payments.test/challenge/ch_6cc2fef65c8f497f86b78a5c70dd964d",
+    "failureReason": null,
+    "createdAt": "2026-12-14T10:15:54.116934Z"
+}
+
+===== 5. Idempotent replay with the same key -> same payment, no second charge =====
+{
+    "transactionId": "36dd9e01-79bd-4b8c-afb4-ae46244a5df9",
+    "status": "REQUIRES_ACTION",
+    "amount": "4.00",
+    "currency": "USD",
+    "cardLast4": "4242",
+    "providerReference": "ch_6cc2fef65c8f497f86b78a5c70dd964d",
+    "requiresAction": true,
+    "nextActionUrl": "https://3ds.payments.test/challenge/ch_6cc2fef65c8f497f86b78a5c70dd964d",
+    "failureReason": null,
+    "createdAt": "2026-12-14T10:15:54.116934Z"
+}
+
+===== 6. Complete the 3-D Secure challenge -> CAPTURED =====
+{
+    "transactionId": "36dd9e01-79bd-4b8c-afb4-ae46244a5df9",
+    "status": "CAPTURED",
+    "amount": "4.00",
+    "currency": "USD",
+    "cardLast4": "4242",
+    "providerReference": "ch_6cc2fef65c8f497f86b78a5c70dd964d",
+    "requiresAction": false,
+    "nextActionUrl": null,
+    "failureReason": null,
+    "createdAt": "2026-12-14T10:15:54.116934Z"
+}
+
+===== 7. Refund by admin (capped at the captured amount) =====
+{
+    "refundId": "494b7a35-e5ea-4684-8bab-b675489ade36",
+    "transactionId": "36dd9e01-79bd-4b8c-afb4-ae46244a5df9",
+    "status": "SUCCEEDED",
+    "amount": "4.00",
+    "currency": "USD",
+    "providerReference": "re_73ea9ec7650140c38eaa00b3a76044a3",
+    "createdAt": "2026-12-14T10:15:54.377981Z"
+}
+
+===== 8. Card data in the body is rejected (CardDataGuard) =====
+{
+    "type": "about:blank",
+    "title": "Bad Request",
+    "status": 400,
+    "detail": "Validation failed",
+    "path": "/api/v1/payments/methods",
+    "correlationId": "8d29adf2-edba-45b2-a892-727c724dad9d",
+    "traceId": "468363c6da3dcf7d3dcb5ccb49fca0f9",
+    "timestamp": "2026-12-14T10:15:54.452044Z",
+    "fieldErrors": {
+        "providerToken": "The provider token must start with tok_"
+    }
+}
+
+Flow complete.

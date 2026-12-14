@@ -1,0 +1,686 @@
+openapi: 3.1.0
+info:
+  title: Obsidian Secure Shield API
+  version: 1.0.0
+  description: >
+    Library API with a payment flow. Money endpoints accept a provider token
+    only; raw card numbers never reach this service. Every mutating call accepts
+    an Idempotency-Key header. Errors use RFC 9457 problem details.
+servers:
+  - url: http://localhost:8080
+    description: Local development
+  - url: https://library.example.com
+    description: Production
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth
+  - name: Members
+  - name: Loans
+  - name: Payments
+  - name: Admin
+
+paths:
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in and receive an access and a refresh token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Tokens issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '423':
+          $ref: '#/components/responses/Locked'
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Exchange a refresh token for a new token pair
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        '200':
+          description: Tokens issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the current access and refresh token
+      responses:
+        '204':
+          description: Revoked
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/auth/csrf:
+    get:
+      tags: [Auth]
+      summary: Issue a CSRF token for the cookie session flow
+      security: []
+      responses:
+        '200':
+          description: Token in the body and in the XSRF-TOKEN cookie
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+
+  /api/v1/members/me:
+    get:
+      tags: [Members]
+      summary: Read the caller's profile
+      responses:
+        '200':
+          description: Profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/members/{username}:
+    get:
+      tags: [Members]
+      summary: Read a member profile (staff only)
+      parameters:
+        - $ref: '#/components/parameters/Username'
+      responses:
+        '200':
+          description: Profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberProfile'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/loans/checkout:
+    post:
+      tags: [Loans]
+      summary: Check out a book copy
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [memberUsername, copyId]
+              properties:
+                memberUsername:
+                  type: string
+                copyId:
+                  type: string
+                  format: uuid
+      responses:
+        '201':
+          description: Loan created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Loan'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+
+  /api/v1/payments/methods:
+    post:
+      tags: [Payments]
+      summary: Store a provider token as a payment method
+      description: >
+        The body carries a provider token (tok_...) that the client obtained
+        from the payment SDK. The service rejects a value that looks like a card
+        number.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenizeCardRequest'
+      responses:
+        '201':
+          description: Stored method
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentMethod'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+    get:
+      tags: [Payments]
+      summary: List the caller's active payment methods
+      responses:
+        '200':
+          description: Methods
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PaymentMethod'
+
+  /api/v1/payments/methods/{id}:
+    delete:
+      tags: [Payments]
+      summary: Deactivate a stored payment method
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Deactivated
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/payments:
+    post:
+      tags: [Payments]
+      summary: Charge a fine with a stored payment method
+      description: >
+        The charge may return PENDING with nextActionUrl when strong customer
+        authentication is needed. Send the same Idempotency-Key to replay the
+        first result instead of charging twice.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChargeRequest'
+      responses:
+        '201':
+          description: Payment recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResponse'
+        '402':
+          description: The provider declined the charge
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+
+  /api/v1/payments/{id}:
+    get:
+      tags: [Payments]
+      summary: Read one payment
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Payment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/payments/{id}/confirm:
+    post:
+      tags: [Payments]
+      summary: Complete the challenge after the customer finishes SCA
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: challengeToken
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Payment captured
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResponse'
+        '402':
+          description: Challenge failed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /api/v1/payments/{id}/refunds:
+    post:
+      tags: [Payments]
+      summary: Refund a captured payment (staff only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefundRequest'
+      responses:
+        '201':
+          description: Refund recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefundResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/payments/webhook:
+    post:
+      tags: [Payments]
+      summary: Provider webhook
+      description: >
+        Authenticated by the HMAC-SHA256 signature over "<timestamp>.<body>",
+        not by a bearer token. Replayed event ids are ignored.
+      security: []
+      parameters:
+        - name: X-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Timestamp
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, type, data]
+              properties:
+                id:
+                  type: string
+                type:
+                  type: string
+                data:
+                  type: object
+      responses:
+        '202':
+          description: Accepted (or already seen)
+        '401':
+          description: Signature missing or invalid
+
+  /api/v1/admin/payments/reconciliation:
+    get:
+      tags: [Admin]
+      summary: Compare captured payments with the provider ledger
+      responses:
+        '200':
+          description: Reconciliation report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReconciliationResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+
+  parameters:
+    Username:
+      name: username
+      in: path
+      required: true
+      schema:
+        type: string
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        maxLength: 120
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid credentials
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: The caller lacks the role
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: Not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: Duplicate request or state conflict
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Locked:
+      description: Account temporarily locked
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unprocessable:
+      description: Validation failed
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
+  schemas:
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          maxLength: 64
+        password:
+          type: string
+          format: password
+        totpCode:
+          type: string
+          maxLength: 8
+
+    TokenResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        tokenType:
+          type: string
+          example: Bearer
+        expiresInSeconds:
+          type: integer
+          example: 900
+
+    MemberProfile:
+      type: object
+      properties:
+        username:
+          type: string
+        fullName:
+          type: string
+        maskedGovernmentId:
+          type: string
+        maskedPhone:
+          type: string
+        status:
+          type: string
+          enum: [ACTIVE, SUSPENDED, ERASED]
+        outstandingFines:
+          type: string
+          example: '4.00 USD'
+        minor:
+          type: boolean
+        mfaEnabled:
+          type: boolean
+        guardianName:
+          type: string
+
+    Loan:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        borrowedAt:
+          type: string
+          format: date-time
+        dueAt:
+          type: string
+          format: date
+        returned:
+          type: boolean
+
+    TokenizeCardRequest:
+      type: object
+      required: [providerToken, brand, last4, expMonth, expYear]
+      properties:
+        providerToken:
+          type: string
+          pattern: '^tok_[A-Za-z0-9_\-]{4,116}$'
+        brand:
+          type: string
+          maxLength: 20
+          example: visa
+        last4:
+          type: string
+          pattern: '^[0-9]{4}$'
+        expMonth:
+          type: integer
+          minimum: 1
+          maximum: 12
+        expYear:
+          type: integer
+          minimum: 2024
+          maximum: 2100
+
+    PaymentMethod:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        brand:
+          type: string
+        last4:
+          type: string
+        expMonth:
+          type: integer
+        expYear:
+          type: integer
+        expired:
+          type: boolean
+
+    ChargeRequest:
+      type: object
+      required: [paymentMethodId, amount, currency]
+      properties:
+        amount:
+          type: number
+          example: 75.00
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          example: USD
+        paymentMethodId:
+          type: string
+          format: uuid
+        description:
+          type: string
+          maxLength: 200
+
+    PaymentResponse:
+      type: object
+      properties:
+        transactionId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [PENDING, REQUIRES_ACTION, CAPTURED, DECLINED, FAILED, PARTIALLY_REFUNDED, REFUNDED]
+        amount:
+          type: string
+          example: '75.00'
+        currency:
+          type: string
+          example: USD
+        cardLast4:
+          type: string
+        providerReference:
+          type: string
+        requiresAction:
+          type: boolean
+        nextActionUrl:
+          type: string
+        failureReason:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    RefundRequest:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount:
+          type: number
+          example: 10.00
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        reason:
+          type: string
+          maxLength: 200
+
+    RefundResponse:
+      type: object
+      properties:
+        refundId:
+          type: string
+          format: uuid
+        transactionId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [PENDING, SUCCEEDED, FAILED]
+        amount:
+          type: string
+        currency:
+          type: string
+        providerReference:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    ReconciliationResponse:
+      type: object
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        ledgerCount:
+          type: integer
+        providerCount:
+          type: integer
+        matchedReferences:
+          type: array
+          items:
+            type: string
+        missingAtProvider:
+          type: array
+          items:
+            type: string
+        missingInLedger:
+          type: array
+          items:
+            type: string
+        ledgerTotal:
+          type: string
+        providerTotal:
+          type: string
+        balanced:
+          type: boolean
+
+    Problem:
+      type: object
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string

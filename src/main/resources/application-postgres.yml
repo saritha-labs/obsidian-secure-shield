@@ -1,0 +1,44 @@
+# Deployment profile. Activate with SPRING_PROFILES_ACTIVE=postgres.
+# Every value comes from the environment or a secret manager.
+spring:
+  config:
+    activate:
+      on-profile: postgres
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/shield}
+    username: ${SPRING_DATASOURCE_USERNAME:shield}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+      minimum-idle: 5
+      connection-timeout: 5000
+      idle-timeout: 300000
+      max-lifetime: 1800000
+      leak-detection-threshold: 2000
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2s
+
+management:
+  health:
+    redis:
+      enabled: ${SHIELD_REDIS_HEALTH:true}
+
+shield:
+  # Multi-instance deployments need shared state for idempotency keys,
+  # revoked tokens and login counters. Use redis, or jdbc without Redis.
+  state:
+    store: ${SHIELD_STATE_STORE:jdbc}
+  demo:
+    # Never seed demo accounts in a real environment.
+    seed: ${SHIELD_DEMO_SEED:false}

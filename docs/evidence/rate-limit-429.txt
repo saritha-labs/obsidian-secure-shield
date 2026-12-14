@@ -1,0 +1,59 @@
+=== request 1 ===
+HTTP/1.1 401 
+X-Correlation-Id: demo-429
+X-RateLimit-Remaining: 2
+Deprecation: true
+Sunset: Wed, 31 Dec 2026 23:59:59 GMT
+X-API-Version: 1
+Link: </api/v2>; rel="successor-version"
+Vary: Origin
+Vary: Access-Control-Request-Method
+Vary: Access-Control-Request-Headers
+Set-Cookie: JSESSIONID=D2402357431FD44C5E13D68E50F1CB91; Path=/; HttpOnly
+X-Content-Type-Options: nosniff
+X-XSS-Protection: 0
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+
+=== request 2 ===
+HTTP/1.1 401 
+X-Correlation-Id: demo-429
+X-RateLimit-Remaining: 1
+Deprecation: true
+Sunset: Wed, 31 Dec 2026 23:59:59 GMT
+X-API-Version: 1
+Link: </api/v2>; rel="successor-version"
+Vary: Origin
+Vary: Access-Control-Request-Method
+Vary: Access-Control-Request-Headers
+Set-Cookie: JSESSIONID=F4A72BB4D2E0C3ADC87D424BBAC51799; Path=/; HttpOnly
+X-Content-Type-Options: nosniff
+X-XSS-Protection: 0
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+
+=== request 3 ===
+HTTP/1.1 401 
+X-Correlation-Id: demo-429
+X-RateLimit-Remaining: 0
+Deprecation: true
+Sunset: Wed, 31 Dec 2026 23:59:59 GMT
+X-API-Version: 1
+Link: </api/v2>; rel="successor-version"
+Vary: Origin
+Vary: Access-Control-Request-Method
+Vary: Access-Control-Request-Headers
+Set-Cookie: JSESSIONID=4A07AAC7BC1B0189731FD972B62C4662; Path=/; HttpOnly
+X-Content-Type-Options: nosniff
+X-XSS-Protection: 0
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+
+=== request 4 ===
+HTTP/1.1 429 
+X-Correlation-Id: demo-429
+X-RateLimit-Remaining: 0
+Retry-After: 1
+Content-Type: application/problem+json;charset=UTF-8
+Content-Length: 259
+Date: Mon, 14 Dec 2026 09:00:53 GMT
+
+{"type":"about:blank","title":"Too Many Requests","status":429,"detail":"Rate limit exceeded. Slow down and retry.","path":"/api/v1/members/me","correlationId":"demo-429","traceId":"25e35c0747982850f994cdc5c772729c","timestamp":"2026-12-14T09:00:53.273910Z"}
+

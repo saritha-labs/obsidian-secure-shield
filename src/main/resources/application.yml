@@ -1,0 +1,171 @@
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+  max-http-request-header-size: 16KB
+  tomcat:
+    max-swallow-size: 256KB
+    reject-illegal-header: true
+    remoteip:
+      remote-ip-header: X-Forwarded-For
+
+spring:
+  application:
+    name: obsidian-secure-shield
+  datasource:
+    url: jdbc:h2:mem:shield;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    username: ${DB_USER:sa}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 5
+      connection-timeout: 5000
+      idle-timeout: 300000
+      max-lifetime: 1800000
+      leak-detection-threshold: 2000
+  jpa:
+    open-in-view: false
+    hibernate:
+      # The schema comes from Flyway. Hibernate only validates that the mapping
+      # matches it; it never changes the production schema.
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+        jdbc:
+          time_zone: UTC
+  servlet:
+    multipart:
+      max-file-size: 256KB
+      max-request-size: 256KB
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+
+# Every secret below is a dev-only default and MUST come from an env var
+# (or Vault / AWS Secrets Manager) outside local development.
+shield:
+  jwt:
+    secret: ${SHIELD_JWT_SECRET:AycNgPe+g4ci9yQF3CWPEH90oEylZRYEA5L8G7Ek6AGm80fZmPBmJdBTLLapVDbi}
+    access-ttl: PT15M
+    refresh-ttl: P7D
+  pii:
+    key: ${SHIELD_PII_KEY:bv7RtMjDAKX1GwIVE2tNvibgM2fgkFgJ5r5TISmAyRI=}
+  api-keys: ${SHIELD_API_KEYS:svc_2d4ba4ff9593463214d7d57e22bfe3a5:reporting-service}
+  cors:
+    allowed-origins: ${SHIELD_CORS_ORIGINS:http://localhost:3000}
+  rate-limit:
+    capacity: ${SHIELD_RATE_LIMIT_CAPACITY:60}
+    refill-per-second: ${SHIELD_RATE_LIMIT_REFILL:1}
+  login:
+    max-failures: 5
+    lock-minutes: 15
+  mfa:
+    issuer: obsidian-secure-shield
+  request:
+    max-body-bytes: 262144
+  idempotency:
+    ttl-minutes: 10
+  # Shared state for idempotency keys, revoked tokens and login counters:
+  #   memory = single process (dev only), jdbc = database, redis = Redis.
+  state:
+    store: ${SHIELD_STATE_STORE:memory}
+  payments:
+    # mock = in-process demo provider, http = real provider over WebClient.
+    provider: ${SHIELD_PAYMENTS_PROVIDER:mock}
+    base-url: ${SHIELD_PAYMENTS_BASE_URL:https://payments.example.test}
+    api-key: ${SHIELD_PAYMENTS_API_KEY:sk_test_dev_only_change_me}
+    # Dev-only webhook secret. Set SHIELD_PAYMENTS_WEBHOOK_SECRET in every real environment.
+    webhook-secret: ${SHIELD_PAYMENTS_WEBHOOK_SECRET:dev-only-webhook-secret-change-me}
+    webhook-tolerance-seconds: 300
+    sca-threshold: ${SHIELD_PAYMENTS_SCA_THRESHOLD:50.00}
+    lock-ttl-seconds: 10
+  demo:
+    seed: true
+
+management:
+  # Actuator stays on the main port behind the security chain: health/info are
+  # public, metrics and Prometheus need ADMIN, every other endpoint is closed.
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: obsidian-secure-shield
+  # Distributed tracing. Spans carry the trace id into the logs and into the
+  # problem responses. Export to an OTLP collector only when one is configured.
+  tracing:
+    enabled: ${SHIELD_TRACING_ENABLED:true}
+    sampling:
+      probability: ${SHIELD_TRACE_SAMPLE_RATE:0.1}
+  otlp:
+    tracing:
+      endpoint: ${SHIELD_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+      export:
+        enabled: ${SHIELD_OTLP_ENABLED:false}
+  health:
+    # Redis is optional: it is off in the default and test profile.
+    redis:
+      enabled: ${SHIELD_REDIS_HEALTH:false}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      paymentProvider:
+        sliding-window-size: 20
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        register-health-indicator: true
+  retry:
+    instances:
+      paymentProvider:
+        max-attempts: 3
+        wait-duration: 200ms
+        retry-exceptions:
+          - org.springframework.web.reactive.function.client.WebClientRequestException
+        ignore-exceptions:
+          - com.obsidiansecureshield.exception.ApiException
+
+logging:
+  level:
+    root: INFO
+    org.hibernate.SQL: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{correlationId:-no-corr}] [%X{traceId:-no-trace}] %logger{36} - %msg%n"
+
+---
+# Integration test profile: separate in-memory database, same H2 engine,
+# so the suite runs without Docker or an external PostgreSQL server.
+spring:
+  config:
+    activate:
+      on-profile: it
+  datasource:
+    url: jdbc:h2:mem:shield-it;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 2
+      connection-timeout: 5000
+      idle-timeout: 300000
+      max-lifetime: 1800000
+      leak-detection-threshold: 2000
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+  flyway:
+    enabled: true
+shield:
+  state:
+    store: memory
+  rate-limit:
+    capacity: 100000
+    refill-per-second: 100000
