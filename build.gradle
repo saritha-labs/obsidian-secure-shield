@@ -6,6 +6,7 @@ plugins {
     id 'groovy'
     id 'checkstyle'
     id 'jacoco'
+    id 'maven-publish'
 }
 
 group = 'com.obsidiansecureshield'
@@ -162,3 +163,52 @@ tasks.named('check') {
 // SpotBugs and the OWASP dependency check run in CI; they are not bound to the
 // local build so day-to-day builds stay fast.
 
+
+// Allow CI to override version from git tag (e.g. v1.0.0 -> 1.0.0)
+if (project.hasProperty('versionOverride')) {
+    version = versionOverride
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            from components.java
+            artifactId = 'obsidian-secure-shield'
+            groupId = 'com.obsidiansecureshield'
+            version = project.version
+
+            pom {
+                name = 'Obsidian Secure Shield'
+                description = 'Spring Boot 3.4 security showcase API'
+                url = 'https://github.com/saritha-labs/obsidian-secure-shield'
+                licenses {
+                    license {
+                        name = 'The MIT License'
+                        url = 'https://opensource.org/licenses/MIT'
+                    }
+                }
+                developers {
+                    developer {
+                        id = 'mksaritha'
+                        name = 'Saritha Makineni'
+                    }
+                }
+                scm {
+                    connection = 'scm:git:https://github.com/saritha-labs/obsidian-secure-shield.git'
+                    developerConnection = 'scm:git:https://github.com/saritha-labs/obsidian-secure-shield.git'
+                    url = 'https://github.com/saritha-labs/obsidian-secure-shield'
+                }
+            }
+        }
+    }
+    repositories {
+        maven {
+            name = 'GitHubPackages'
+            url = uri('https://maven.pkg.github.com/saritha-labs/obsidian-secure-shield')
+            credentials {
+                username = project.findProperty('gpr.user') ?: System.getenv('GPR_USER')
+                password = project.findProperty('gpr.key') ?: System.getenv('GPR_TOKEN')
+            }
+        }
+    }
+}

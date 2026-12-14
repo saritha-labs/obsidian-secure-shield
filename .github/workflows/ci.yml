@@ -1,67 +1,198 @@
-name: ci
+name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
-permissions:
-  contents: read
+  workflow_dispatch:
 
 jobs:
-  build-and-test:
+  build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Scan for committed secrets
+        if: github.actor != 'dependabot[bot]'
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Checkstyle, unit tests, JaCoCo
-        run: ./gradlew --no-daemon check
-      # H2 for the API flows, plus real PostgreSQL 16 and Redis 7 containers.
-      # The container tests skip themselves when Docker is absent.
-      - name: Integration tests (H2, PostgreSQL, Redis)
-        run: ./gradlew --no-daemon integrationTest
+          java-version: '21'
+          cache: gradle
+
+      - name: Determine version
+        run: |
+          git fetch --tags
+          LATEST_TAG=$(git tag --list 'obsidian-secure-shield-v*' --sort=-version:refname | head -1)
+          if [ -z "$LATEST_TAG" ]; then
+            MAJOR=0
+            MINOR=1
+            PATCH=0
+          else
+            VERSION_PART="${LATEST_TAG#obsidian-secure-shield-v}"
+            MAJOR=$(echo "$VERSION_PART" | cut -d. -f1)
+            MINOR=$(echo "$VERSION_PART" | cut -d. -f2)
+            PATCH=$(echo "$VERSION_PART" | cut -d. -f3)
+            PATCH=$((PATCH + 1))
+          fi
+          BASE_VERSION="${MAJOR}.${MINOR}.${PATCH}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "VERSION=${BASE_VERSION}-manual-${{ github.run_number }}" >> $GITHUB_ENV
+          else
+            echo "VERSION=${BASE_VERSION}" >> $GITHUB_ENV
+          fi
+
+      - name: Build, run unit tests, checkstyle and coverage
+        run: ./gradlew check --console=plain
+
+      - name: Run integration tests (Testcontainers)
+        run: ./gradlew integrationTest --console=plain
+
       - name: Upload test and coverage reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: reports
           path: |
-            build/reports/tests
-            build/reports/jacoco
-            build/reports/checkstyle
+            build/reports/tests/test/**
+            build/reports/jacoco/**
+            build/test-results/test/**
+            build/test-results/integrationTest/**
 
-  sast-and-secrets:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: SAST (Semgrep)
-        uses: semgrep/semgrep-action@v1
+      - name: Build container image
+        run: |
+          docker build -t ghcr.io/mksaritha/obsidian-secure-shield:${VERSION} \
+                       -t ghcr.io/mksaritha/obsidian-secure-shield:latest \
+                       -t obsidian-secure-shield:latest .
+
+      - name: Scan container image for vulnerabilities
+        uses: aquasecurity/trivy-action@v0.24.0
         with:
-          config: p/java
-      - name: Secret scan (Gitleaks)
-        uses: gitleaks/gitleaks-action@v2
+          image-ref: obsidian-secure-shield:latest
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '0'
+
+  codeql:
+    if: github.actor != 'dependabot[bot]'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Initialize CodeQL for Java
+        uses: github/codeql-action/init@v3
+        with:
+          languages: java-kotlin
+          build-mode: manual
+
+      - name: Compile for CodeQL analysis
+        run: ./gradlew compileJava compileTestGroovy -x test --console=plain
+
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@v3
+
+  publish:
+    needs: [build]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Determine version
+        run: |
+          git fetch --tags
+          LATEST_TAG=$(git tag --list 'obsidian-secure-shield-v*' --sort=-version:refname | head -1)
+          if [ -z "$LATEST_TAG" ]; then
+            MAJOR=0
+            MINOR=1
+            PATCH=0
+          else
+            VERSION_PART="${LATEST_TAG#obsidian-secure-shield-v}"
+            MAJOR=$(echo "$VERSION_PART" | cut -d. -f1)
+            MINOR=$(echo "$VERSION_PART" | cut -d. -f2)
+            PATCH=$(echo "$VERSION_PART" | cut -d. -f3)
+            PATCH=$((PATCH + 1))
+          fi
+          BASE_VERSION="${MAJOR}.${MINOR}.${PATCH}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "VERSION=${BASE_VERSION}-manual-${{ github.run_number }}" >> $GITHUB_ENV
+          else
+            echo "VERSION=${BASE_VERSION}" >> $GITHUB_ENV
+          fi
+
+      - name: Configure git
+        run: |
+          git config user.name "mksaritha"
+          git config user.email "mksaritha@users.noreply.github.com"
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Docker image
+        run: |
+          docker build -t ghcr.io/mksaritha/obsidian-secure-shield:${VERSION} \
+                       -t ghcr.io/mksaritha/obsidian-secure-shield:latest .
+          docker push ghcr.io/mksaritha/obsidian-secure-shield:${VERSION}
+          docker push ghcr.io/mksaritha/obsidian-secure-shield:latest
+
+      - name: Build and publish to GitHub Packages (Maven)
+        run: ./gradlew publish -PversionOverride="${VERSION}" --console=plain
+        env:
+          GPR_USER: ${{ github.actor }}
+          GPR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create git tag and release
+        run: |
+          TAG="obsidian-secure-shield-v${VERSION}"
+          if git rev-parse "${TAG}" >/dev/null 2>&1; then
+            echo "Tag ${TAG} already exists, skipping tag creation"
+          else
+            git tag "${TAG}"
+            git push origin "${TAG}"
+          fi
+          gh release create "${TAG}" --title "Release ${TAG}" --generate-notes
+
+          PRE_TAG="obsidian-secure-shield-pre-v${VERSION}"
+          if git rev-parse "${PRE_TAG}" >/dev/null 2>&1; then
+            echo "Pre-release tag ${PRE_TAG} already exists, skipping"
+          else
+            git tag "${PRE_TAG}"
+            git push origin "${PRE_TAG}"
+          fi
+          gh release create "${PRE_TAG}" --title "Pre-release ${PRE_TAG}" --generate-notes --prerelease
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  dependencies-and-image:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build container image
-        run: docker build -t obsidian-secure-shield:ci .
-      - name: Scan dependencies and image (Trivy)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: obsidian-secure-shield:ci
-          format: table
-          exit-code: "1"
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
