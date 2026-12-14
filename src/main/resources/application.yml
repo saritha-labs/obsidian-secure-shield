@@ -1,3 +1,12 @@
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    url: /docs/openapi.yaml
+    operations-sorter: tags
+  api-docs:
+    path: /v3/api-docs
+    enabled: true
+
 server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful

@@ -75,6 +75,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/v1/session/login").permitAll()
                 // The provider has no user token; the HMAC signature is checked in the service.
                 .requestMatchers(HttpMethod.POST, "/api/v1/payments/webhook").permitAll()
+                // OpenAPI contract and Swagger UI are public documentation.
+                .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**",
+                    "/docs/openapi.yaml").permitAll()
                 .requestMatchers("/api/v1/service/**").hasRole("SERVICE")
                 .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/v1/members").hasAnyRole("LIBRARIAN", "ADMIN")
@@ -123,11 +126,31 @@ public class SecurityConfig {
     }
 
     /**
+     * Swagger UI and the OpenAPI contract are public documentation. A relaxed
+     * content security policy is needed so the UI scripts and styles load.
+     */
+    @Bean
+    @org.springframework.core.annotation.Order(1)
+    SecurityFilterChain docsSecurityFilterChain(HttpSecurity http) throws Exception {
+        http
+            .securityMatcher("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**",
+                "/docs/openapi.yaml")
+            .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+            .csrf(csrf -> csrf.disable())
+            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .headers(headers -> headers
+                .contentSecurityPolicy(csp -> csp
+                    .policyDirectives("default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; "
+                        + "img-src 'self' data:; font-src 'self' data:")));
+        return http.build();
+    }
+
+    /**
      * Actuator has its own chain with HTTP Basic and ADMIN-only access; only
      * health and info stay public. No sessions, no CSRF token needed.
      */
     @Bean
-    @org.springframework.core.annotation.Order(1)
+    @org.springframework.core.annotation.Order(2)
     SecurityFilterChain actuatorSecurityFilterChain(HttpSecurity http) throws Exception {
         http
             .securityMatcher("/actuator/**")

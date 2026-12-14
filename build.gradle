@@ -33,6 +33,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.6'
     implementation 'org.springframework.boot:spring-boot-starter-webflux'
     implementation 'org.springframework.boot:spring-boot-starter-aop'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
@@ -136,6 +137,13 @@ checkstyle {
 tasks.named('checkstyleMain') {
     source = fileTree(dir: 'src/main/java', include: '**/*.java')
     dependsOn('compileJava')
+}
+
+// Publish the OpenAPI contract as a static resource so Swagger UI can load it.
+processResources {
+    from('docs/openapi.yaml') {
+        into 'static/docs'
+    }
 }
 
 tasks.named('checkstyleTest') {

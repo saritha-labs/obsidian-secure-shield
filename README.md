@@ -277,7 +277,7 @@ OWASP API Security Top 10: [docs/OWASP-API-TOP10.md](docs/OWASP-API-TOP10.md).
   Gitleaks secret scan, Trivy image and dependency scan: `.github/workflows/ci.yml`.
 - Architecture rules run as unit tests, so a layering mistake fails the build:
   `test/groovy/com/obsidiansecureshield/architecture/ArchitectureSpec.groovy`.
-- API contract: `docs/openapi.yaml`.
+- API contract: `docs/openapi.yaml`. Served live at `/swagger-ui.html` when the app runs.
 - TLS, WAF, Vault, tracing and SIEM shipping: commands and configuration in the
   matrix.
 
