@@ -196,6 +196,19 @@ class MemberServiceSpec extends Specification {
         !alice.mfaEnabled
     }
 
+    def "activating MFA without a staged secret fails"() {
+        given:
+        def alice = member()
+
+        when:
+        service.activateMfa("alice", "123456")
+
+        then:
+        memberRepository.findByUsername("alice") >> Optional.of(alice)
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.UNAUTHORIZED
+    }
+
     def "a valid TOTP code activates MFA"() {
         given:
         def alice = member()

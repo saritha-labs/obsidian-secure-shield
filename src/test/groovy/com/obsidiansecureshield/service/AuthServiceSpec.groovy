@@ -136,6 +136,22 @@ class AuthServiceSpec extends Specification {
         missing.message == "MFA code required"
     }
 
+    def "an MFA account with a blank TOTP code is rejected"() {
+        given:
+        def alice = member()
+        alice.enableMfa("SECRET")
+
+        when:
+        service.login(new LoginRequest("alice", "pw", "   "))
+
+        then:
+        memberRepository.findByUsername("alice") >> Optional.of(alice)
+        passwordEncoder.matches("pw", HASH) >> true
+        def missing = thrown(ApiException)
+        missing.status == HttpStatus.UNAUTHORIZED
+        missing.message == "MFA code required"
+    }
+
     def "a wrong TOTP code is a failed login"() {
         given:
         def alice = member()

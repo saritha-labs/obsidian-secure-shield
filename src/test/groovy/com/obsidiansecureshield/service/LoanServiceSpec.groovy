@@ -163,6 +163,45 @@ class LoanServiceSpec extends Specification {
         ex.status == HttpStatus.NOT_FOUND
     }
 
+    def "return of a missing copy is 404"() {
+        given:
+        def loan = new Loan(UUID.randomUUID(), UUID.randomUUID())
+
+        when:
+        service.returnCopy(loan.id, "alice", true)
+
+        then:
+        loanRepository.findById(loan.id) >> Optional.of(loan)
+        bookCopyRepository.findById(loan.copyId) >> Optional.empty()
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.NOT_FOUND
+    }
+
+    def "return of a missing member is 404"() {
+        given:
+        def loan = new Loan(UUID.randomUUID(), UUID.randomUUID())
+
+        when:
+        service.returnCopy(loan.id, "alice", false)
+
+        then:
+        loanRepository.findById(loan.id) >> Optional.of(loan)
+        bookCopyRepository.findById(loan.copyId) >> Optional.of(new BookCopy("Book"))
+        memberRepository.findById(loan.memberId) >> Optional.empty()
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.NOT_FOUND
+    }
+
+    def "loansOf for an unknown member is 404"() {
+        when:
+        service.loansOf("ghost")
+
+        then:
+        memberRepository.findByUsername("ghost") >> Optional.empty()
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.NOT_FOUND
+    }
+
     def "loansOf maps each loan to a response with the copy title"() {
         given:
         def alice = member()

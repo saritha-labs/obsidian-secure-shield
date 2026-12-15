@@ -11,6 +11,22 @@ class WebhookSignatureVerifierSpec extends Specification {
         thrown(IllegalStateException)
     }
 
+    def "constructor rejects null secret"() {
+        when:
+        new WebhookSignatureVerifier(null, 300)
+        then:
+        thrown(IllegalStateException)
+    }
+
+    def "sign throws for a null body"() {
+        given:
+        def v = new WebhookSignatureVerifier("0123456789abcdef", 300)
+        when:
+        v.sign("123", null)
+        then:
+        thrown(IllegalStateException)
+    }
+
     def "verify rejects nulls"() {
         given:
         def v = new WebhookSignatureVerifier("0123456789abcdef", 300)

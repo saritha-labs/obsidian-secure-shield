@@ -54,6 +54,16 @@ class IdentityLayerSpec extends Specification {
         service.rejectIfLocked("alice")
     }
 
+    def "remainingAttempts falls back to max when stored value is corrupt"() {
+        given:
+        def store = new InMemorySharedStateStore()
+        store.put("login:fail:alice", "not-a-number", java.time.Duration.ofHours(24))
+        def service = new LoginAttemptService(store, 3, 1)
+
+        expect:
+        service.remainingAttempts("alice") == 3
+    }
+
     def "token service issues access and refresh tokens with different types"() {
         given:
         def service = new TokenService(SECRET_B64, "PT15M", "P7D")
@@ -99,6 +109,25 @@ class IdentityLayerSpec extends Specification {
 
         then:
         thrown(ApiException)
+    }
+
+    def "revoke ignores a null token id"() {
+        given:
+        def service = new TokenService(SECRET_B64, "PT15M", "P7D")
+        when:
+        service.revoke(null)
+        then:
+        notThrown(Exception)
+    }
+
+    def "the decoder validates a non-revoked access token"() {
+        given:
+        def service = new TokenService(SECRET_B64, "PT15M", "P7D")
+        def tokens = service.issue("alice", ["MEMBER"])
+        when:
+        def jwt = service.decoder().decode(tokens.accessToken())
+        then:
+        jwt.subject == "alice"
     }
 
     def "a short JWT secret is refused at startup"() {

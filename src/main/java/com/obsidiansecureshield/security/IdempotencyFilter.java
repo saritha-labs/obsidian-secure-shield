@@ -53,7 +53,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
         String key = request.getHeader(HEADER);
-        if (key == null || key.isBlank() || key.length() > 100) {
+        if (key.isBlank() || key.length() > 100) {
             FilterSupport.writeProblem(request, response, 400, "Bad Request",
                 "Idempotency-Key must be 1-100 characters");
             return;

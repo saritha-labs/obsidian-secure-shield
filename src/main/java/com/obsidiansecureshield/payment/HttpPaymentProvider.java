@@ -35,10 +35,14 @@ public class HttpPaymentProvider implements PaymentProvider {
 
     public HttpPaymentProvider(@Value("${shield.payments.base-url}") String baseUrl,
                                @Value("${shield.payments.api-key}") String apiKey) {
-        this.webClient = WebClientUtils.getWebClient(baseUrl)
+        this(WebClientUtils.getWebClient(baseUrl)
             .mutate()
             .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
-            .build();
+            .build());
+    }
+
+    HttpPaymentProvider(WebClient webClient) {
+        this.webClient = webClient;
     }
 
     @Override

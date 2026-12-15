@@ -7,6 +7,10 @@ import spock.lang.Specification
 
 class FieldEncryptorSpec extends Specification {
 
+    def cleanup() {
+        FieldEncryptor.setKey(makeKey())
+    }
+
     static String makeKey() {
         byte[] b = new byte[32]
         new Random().nextBytes(b)
@@ -81,5 +85,25 @@ class FieldEncryptorSpec extends Specification {
         FieldEncryptor.decrypt("ENC:AAAA:BBBB")
         then:
         thrown(IllegalStateException)
+    }
+
+    def "encrypt failure throws when the key is unusable"() {
+        given:
+        def field = FieldEncryptor.class.getDeclaredField("key")
+        field.setAccessible(true)
+        field.set(null, new javax.crypto.spec.SecretKeySpec(new byte[32], "RSA"))
+        when:
+        FieldEncryptor.encrypt("hello")
+        then:
+        thrown(IllegalStateException)
+    }
+
+    def "fingerprint-style bad key is handled"() {
+        given:
+        def field = FieldEncryptor.class.getDeclaredField("key")
+        field.setAccessible(true)
+        field.set(null, null)
+        expect:
+        !FieldEncryptor.isConfigured()
     }
 }

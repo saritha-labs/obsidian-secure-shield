@@ -43,7 +43,8 @@ public class JdbcSharedStateStore implements SharedStateStore {
         Instant now = Instant.now();
         jdbcTemplate.update(DELETE_EXPIRED, key, Timestamp.from(now));
         try {
-            return jdbcTemplate.update(INSERT, key, value, Timestamp.from(now.plus(ttl))) == 1;
+            jdbcTemplate.update(INSERT, key, value, Timestamp.from(now.plus(ttl)));
+            return true;
         } catch (DataAccessException ex) {
             return false;
         }

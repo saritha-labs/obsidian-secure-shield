@@ -64,6 +64,19 @@ class GlobalExceptionHandlerSpec extends Specification {
         response.body.fieldErrors == [username: "must not be blank"]
     }
 
+    def "validation with no field errors omits the field map"() {
+        given:
+        def binding = new BeanPropertyBindingResult(new Object(), "request")
+        def ex = new MethodArgumentNotValidException(null, binding)
+
+        when:
+        def response = handler.handleValidation(ex, request())
+
+        then:
+        response.statusCode == HttpStatus.BAD_REQUEST
+        !response.body.containsKey("fieldErrors")
+    }
+
     def "malformed JSON is a 400"() {
         when:
         def response = handler.handleUnreadable(request())

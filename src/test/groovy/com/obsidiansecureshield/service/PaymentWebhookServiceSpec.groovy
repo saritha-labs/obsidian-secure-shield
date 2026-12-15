@@ -162,6 +162,45 @@ class PaymentWebhookServiceSpec extends Specification {
         ex.status == HttpStatus.BAD_REQUEST
     }
 
+    def "a signed body with a null id is a 400"() {
+        given:
+        def body = '{"id":null,"type":"payment.captured"}'
+        def ts = timestamp()
+
+        when:
+        service.handle(ts, verifier.sign(ts, body), body)
+
+        then:
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.BAD_REQUEST
+    }
+
+    def "a signed body with a blank id is a 400"() {
+        given:
+        def body = '{"id":"  ","type":"payment.captured"}'
+        def ts = timestamp()
+
+        when:
+        service.handle(ts, verifier.sign(ts, body), body)
+
+        then:
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.BAD_REQUEST
+    }
+
+    def "a signed body with id but no type is a 400"() {
+        given:
+        def body = '{"id":"evt_x"}'
+        def ts = timestamp()
+
+        when:
+        service.handle(ts, verifier.sign(ts, body), body)
+
+        then:
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.BAD_REQUEST
+    }
+
     def "an unknown event type is acknowledged and ignored"() {
         given:
         def body = '{"id":"evt_7","type":"customer.updated","data":{}}'
@@ -175,5 +214,199 @@ class PaymentWebhookServiceSpec extends Specification {
         1 * events.saveAndFlush(_) >> { args -> args[0] }
         0 * transactions.save(_)
         fresh
+    }
+
+    def "a replayed event id that races on insert is ignored"() {
+        given:
+        def body = '{"id":"evt_race","type":"payment.captured","data":{"reference":"ch_1"}}'
+        def ts = timestamp()
+
+        when:
+        def fresh = service.handle(ts, verifier.sign(ts, body), body)
+
+        then:
+        1 * events.existsByEventId("evt_race") >> false
+        1 * events.saveAndFlush(_) >> { throw new org.springframework.dao.DataIntegrityViolationException("dup") }
+        !fresh
+    }
+
+    def "a captured event for a transaction in requires-action state captures it"() {
+        given:
+        def transaction = pending()
+        transaction.requireAction("ch_ra", "https://3ds.test/challenge/ch_ra")
+        def body = '{"id":"evt_ra","type":"payment.captured","data":{"reference":"ch_ra"}}'
+        def ts = timestamp()
+
+        when:
+        service.handle(ts, verifier.sign(ts, body), body)
+
+        then:
+        1 * events.existsByEventId("evt_ra") >> false
+        1 * events.saveAndFlush(_) >> { args -> args[0] }
+        1 * transactions.findByProviderRef("ch_ra") >> Optional.of(transaction)
+        1 * transactions.save(transaction) >> transaction
+        transaction.status == PaymentStatus.CAPTURED
+    }
+
+    def "a captured event with a null reference captures under a webhook id"() {
+        given:
+        def transaction = pending()
+        def body = '{"id":"evt_nullref","type":"payment.captured","data":{}}'
+        // attach transaction via transaction_id so findTransaction resolves it
+        def body2 = '{"id":"evt_nullref2","type":"payment.captured","data":{"transaction_id":"' + transaction.id + '"}}'
+        def ts = timestamp()
+
+        when:
+        service.handle(ts, verifier.sign(ts, body2), body2)
+
+        then:
+        1 * events.existsByEventId("evt_nullref2") >> false
+        1 * events.saveAndFlush(_) >> { args -> args[0] }
+        1 * transactions.findById(transaction.id) >> Optional.of(transaction)
+        1 * transactions.save(transaction) >> transaction
+    }
+
+    def "a failed event for a transaction in requires-action state declines it"() {
+        given:
+        def transaction = pending()
+        transaction.requireAction("ch_fb", "https://3ds.test/challenge/ch_fb")
+        def body = '{"id":"evt_fb","type":"payment.failed","data":{"reference":"ch_fb","reason":"expired_card"}}'
+        def ts = timestamp()
+
+        when:
+        service.handle(ts, verifier.sign(ts, body), body)
+
+        then:
+        1 * events.existsByEventId("evt_fb") >> false
+        1 * events.saveAndFlush(_) >> { args -> args[0] }
+        1 * transactions.findByProviderRef("ch_fb") >> Optional.of(transaction)
+        1 * transactions.save(transaction) >> transaction
+        transaction.status == PaymentStatus.DECLINED
+    }
+
+    def "a captured event for an already captured transaction does not recapture"() {
+        given:
+        def body = '{"id":"evt_8","type":"payment.captured","data":{"reference":"ch_8"}}'
+        def ts = timestamp()
+        def transaction = pending()
+        transaction.capture("ch_8")
+
+        when:
+        service.handle(ts, verifier.sign(ts, body), body)
+
+        then:
+        1 * events.existsByEventId("evt_8") >> false
+        1 * events.saveAndFlush(_) >> { args -> args[0] }
+        1 * transactions.findByProviderRef("ch_8") >> Optional.of(transaction)
+        0 * transactions.save(_)
+    }
+
+    def "a failed event for a non-pending transaction does not decline"() {
+        given:
+        def body = '{"id":"evt_9","type":"payment.failed","data":{"reference":"ch_9","reason":"expired_card"}}'
+        def ts = timestamp()
+        def transaction = pending()
+        transaction.capture("ch_9")
+
+        when:
+        service.handle(ts, verifier.sign(ts, body), body)
+
+        then:
+        1 * events.existsByEventId("evt_9") >> false
+        1 * events.saveAndFlush(_) >> { args -> args[0] }
+        1 * transactions.findByProviderRef("ch_9") >> Optional.of(transaction)
+        0 * transactions.save(_)
+    }
+
+    def "a refund webhook with no reference is ignored"() {
+        given:
+        def body = '{"id":"evt_10","type":"refund.succeeded","data":{}}'
+        def ts = timestamp()
+
+        when:
+        service.handle(ts, verifier.sign(ts, body), body)
+
+        then:
+        1 * events.existsByEventId("evt_10") >> false
+        1 * events.saveAndFlush(_) >> { args -> args[0] }
+        0 * refunds.save(_)
+    }
+
+    def "a refund webhook for a non-pending refund does nothing"() {
+        given:
+        def transaction = pending()
+        transaction.capture("ch_11")
+        def refund = Refund.request(transaction.id, Money.of(new BigDecimal("4.00"), "USD"), "goodwill")
+        refund.markSucceeded("re_11")
+        def body = '{"id":"evt_11","type":"refund.succeeded","data":{"reference":"re_11"}}'
+        def ts = timestamp()
+
+        when:
+        service.handle(ts, verifier.sign(ts, body), body)
+
+        then:
+        1 * events.existsByEventId("evt_11") >> false
+        1 * events.saveAndFlush(_) >> { args -> args[0] }
+        1 * refunds.findByProviderRef("re_11") >> Optional.of(refund)
+        0 * refunds.save(_)
+    }
+
+    def "a refund webhook for an unknown refund does nothing"() {
+        given:
+        def body = '{"id":"evt_12","type":"refund.succeeded","data":{"reference":"re_12"}}'
+        def ts = timestamp()
+
+        when:
+        service.handle(ts, verifier.sign(ts, body), body)
+
+        then:
+        1 * events.existsByEventId("evt_12") >> false
+        1 * events.saveAndFlush(_) >> { args -> args[0] }
+        1 * refunds.findByProviderRef("re_12") >> Optional.empty()
+        0 * refunds.save(_)
+    }
+
+    def "a captured event resolves the transaction by transaction_id"() {
+        given:
+        def transaction = pending()
+        transaction.capture("ch_13")
+        def body = '{"id":"evt_13","type":"payment.captured","data":{"transaction_id":"' + transaction.id + '"}}'
+        def ts = timestamp()
+
+        when:
+        service.handle(ts, verifier.sign(ts, body), body)
+
+        then:
+        1 * events.existsByEventId("evt_13") >> false
+        1 * events.saveAndFlush(_) >> { args -> args[0] }
+        1 * transactions.findById(transaction.id) >> Optional.of(transaction)
+    }
+
+    def "a captured event with an invalid transaction_id is ignored"() {
+        given:
+        def body = '{"id":"evt_14","type":"payment.captured","data":{"transaction_id":"not-a-uuid"}}'
+        def ts = timestamp()
+
+        when:
+        service.handle(ts, verifier.sign(ts, body), body)
+
+        then:
+        1 * events.existsByEventId("evt_14") >> false
+        1 * events.saveAndFlush(_) >> { args -> args[0] }
+        0 * transactions.save(_)
+    }
+
+    def "a captured event with no reference and no transaction_id does nothing"() {
+        given:
+        def body = '{"id":"evt_15","type":"payment.captured","data":{}}'
+        def ts = timestamp()
+
+        when:
+        service.handle(ts, verifier.sign(ts, body), body)
+
+        then:
+        1 * events.existsByEventId("evt_15") >> false
+        1 * events.saveAndFlush(_) >> { args -> args[0] }
+        0 * transactions.save(_)
     }
 }

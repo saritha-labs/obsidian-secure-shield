@@ -22,6 +22,18 @@ class JdbcDistributedLockSpec extends Specification {
         acquired
     }
 
+    def "an insert that affects no rows is not acquired"() {
+        given:
+        def lock = new JdbcDistributedLock(jdbcTemplate)
+
+        when:
+        def acquired = lock.acquire("payment:alice", "owner-1", Duration.ofSeconds(10))
+
+        then:
+        1 * jdbcTemplate.update({ it.startsWith("insert into payment_locks") }, "payment:alice", "owner-1", _) >> 0
+        !acquired
+    }
+
     def "a held key is taken over only when the previous lock has expired"() {
         given:
         def lock = new JdbcDistributedLock(jdbcTemplate)

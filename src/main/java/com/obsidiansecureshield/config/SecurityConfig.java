@@ -118,7 +118,7 @@ public class SecurityConfig {
      * CSRF is required only for state-changing calls on the cookie/session flow.
      * Safe methods stay exempt, as the default Spring Security matcher does.
      */
-    private static boolean isCsrfProtected(jakarta.servlet.http.HttpServletRequest request) {
+    static boolean isCsrfProtected(jakarta.servlet.http.HttpServletRequest request) {
         String method = request.getMethod();
         boolean stateChanging = !("GET".equals(method) || "HEAD".equals(method)
             || "TRACE".equals(method) || "OPTIONS".equals(method));
@@ -242,7 +242,7 @@ public class SecurityConfig {
         return converter;
     }
 
-    private static void writeProblem(HttpServletResponse response, ObjectMapper mapper,
+    static void writeProblem(HttpServletResponse response, ObjectMapper mapper,
                                      int status, String title, String detail, String path) {
         try {
             response.setStatus(status);

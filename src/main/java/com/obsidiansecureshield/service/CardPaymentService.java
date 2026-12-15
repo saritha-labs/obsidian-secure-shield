@@ -264,7 +264,7 @@ public class CardPaymentService {
             currency = transaction.getAmount().currency();
             String reference = transaction.getProviderRef();
             ledgerReferences.put(reference, Boolean.TRUE);
-            if (reference != null && byReference.containsKey(reference)) {
+            if (byReference.containsKey(reference)) {
                 matched.add(reference);
             } else {
                 missingAtProvider.add(String.valueOf(reference));

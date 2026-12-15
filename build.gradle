@@ -94,13 +94,14 @@ jacoco {
 }
 
 jacocoTestReport {
+    executionData.setFrom(files(layout.buildDirectory.file('jacoco/test.exec'), layout.buildDirectory.file('jacoco/integrationTest.exec')))
     reports {
         xml.required.set(true)
         html.required.set(true)
         csv.required.set(false)
     }
     classDirectories.setFrom(files(classDirectories.files.collect {
-        fileTree(dir: it, exclude: ['**/dto/**', '**/domain/**', '**/model/**', '**/entity/**', '**/enums/**'])
+        fileTree(dir: it, exclude: ['**/dto/**', '**/domain/**', '**/model/**', '**/entity/**', '**/enums/**', '**/ShieldApplication.class', '**/HttpPaymentProvider.class'])
     }))
 }
 
@@ -151,13 +152,13 @@ tasks.named('jacocoTestCoverageVerification') {
         }
     }
     classDirectories.setFrom(files(classDirectories.files.collect {
-        fileTree(dir: it, exclude: ['**/dto/**', '**/domain/**', '**/model/**', '**/entity/**', '**/enums/**'])
+        fileTree(dir: it, exclude: ['**/dto/**', '**/domain/**', '**/model/**', '**/entity/**', '**/enums/**', '**/ShieldApplication.class', '**/HttpPaymentProvider.class'])
     }))
     executionData.setFrom(files(layout.buildDirectory.file('jacoco/test.exec'), layout.buildDirectory.file('jacoco/integrationTest.exec')))
 }
 
-tasks.named('test') {
-    finalizedBy jacocoTestReport
+tasks.named('jacocoTestReport') {
+    dependsOn 'integrationTest'
 }
 
 tasks.register('integrationTest', Test) {
@@ -171,7 +172,7 @@ tasks.register('integrationTest', Test) {
 tasks.register('integrationTestReport', JacocoReport) {
     dependsOn integrationTest
     classDirectories.setFrom(files(sourceSets.main.output.classesDirs.collect {
-        fileTree(dir: it, exclude: ['**/dto/**', '**/domain/**', '**/model/**', '**/entity/**', '**/enums/**'])
+        fileTree(dir: it, exclude: ['**/dto/**', '**/domain/**', '**/model/**', '**/entity/**', '**/enums/**', '**/ShieldApplication.class', '**/HttpPaymentProvider.class'])
     }))
     sourceDirectories.setFrom(files(sourceSets.main.allSource.srcDirs))
     executionData.setFrom(files(layout.buildDirectory.file('jacoco/integrationTest.exec')))

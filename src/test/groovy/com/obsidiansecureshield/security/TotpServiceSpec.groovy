@@ -44,4 +44,12 @@ class TotpServiceSpec extends Specification {
         expect:
         new TotpService().currentCode(new TotpService().generateSecret()) =~ /^\d{6}$/
     }
+
+    def "currentCode throws for an invalid secret"() {
+        when:
+        new TotpService().currentCode("!!!")
+        then:
+        thrown(IllegalStateException)
+    }
+
 }

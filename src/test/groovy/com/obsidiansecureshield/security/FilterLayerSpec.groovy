@@ -147,6 +147,48 @@ class FilterLayerSpec extends Specification {
         SecurityContextHolder.context.authentication == null
     }
 
+    def "a blank API key continues unauthenticated"() {
+        given:
+        def filter = new ApiKeyAuthenticationFilter("svc-key:clientA")
+        def req = request("GET", "/api/v1/members/me")
+        req.addHeader("X-API-Key", "   ")
+        def chain = new MockFilterChain()
+
+        when:
+        filter.doFilter(req, new MockHttpServletResponse(), chain)
+
+        then:
+        chain.request != null
+        SecurityContextHolder.context.authentication == null
+    }
+
+    def "an API key filter ignores malformed entries"() {
+        given:
+        def filter = new ApiKeyAuthenticationFilter("svc-key:clientA, :blank, no-colon")
+
+        when:
+        filter.doFilter(request("GET", "/api/v1/service/ping"), new MockHttpServletResponse(), new MockFilterChain())
+
+        then:
+        SecurityContextHolder.context.authentication == null
+    }
+
+    def "an empty API key configuration rejects every key"() {
+        given:
+        def filter = new ApiKeyAuthenticationFilter("")
+        def req = request("GET", "/api/v1/service/ping")
+        req.addHeader("X-API-Key", "anything")
+        def res = new MockHttpServletResponse()
+        def chain = new MockFilterChain()
+
+        when:
+        filter.doFilter(req, res, chain)
+
+        then:
+        res.status == 401
+        chain.request == null
+    }
+
     def "an idempotency key is accepted once and rejected on replay"() {
         given:
         def filter = new IdempotencyFilter(10)
@@ -181,6 +223,42 @@ class FilterLayerSpec extends Specification {
 
         then:
         res.status == 400
+    }
+
+    def "an over-long idempotency key is rejected with 400"() {
+        given:
+        def filter = new IdempotencyFilter(10)
+        def req = request("POST", "/api/v1/loans/checkout")
+        req.addHeader("Idempotency-Key", "x" * 101)
+        def res = new MockHttpServletResponse()
+
+        when:
+        filter.doFilter(req, res, new MockFilterChain())
+
+        then:
+        res.status == 400
+    }
+
+    def "idempotency filter skips non-API and payments paths"() {
+        given:
+        def filter = new IdempotencyFilter(10)
+        def chain1 = new MockFilterChain()
+        def chain2 = new MockFilterChain()
+        def chain3 = new MockFilterChain()
+
+        when:
+        filter.doFilter(request("GET", "/api/v1/loans/checkout"), new MockHttpServletResponse(), chain1)
+        def req2 = request("POST", "/other/path")
+        req2.addHeader("Idempotency-Key", "k")
+        filter.doFilter(req2, new MockHttpServletResponse(), chain2)
+        def req3 = request("POST", "/api/v1/payments/charge")
+        req3.addHeader("Idempotency-Key", "k")
+        filter.doFilter(req3, new MockHttpServletResponse(), chain3)
+
+        then:
+        chain1.request != null
+        chain2.request != null
+        chain3.request != null
     }
 
     def "the rate limiter returns 429 after the bucket is empty"() {
@@ -270,5 +348,28 @@ class FilterLayerSpec extends Specification {
         req.remoteAddr = "10.1.2.3"
         expect:
         FilterSupport.clientKey(req) == "ip:10.1.2.3"
+    }
+
+    def "clientKey treats a blank api key as absent"() {
+        given:
+        def req = request("GET", "/api/v1/x")
+        req.addHeader("X-API-Key", "   ")
+        req.remoteAddr = "10.1.2.3"
+        expect:
+        FilterSupport.clientKey(req) == "ip:10.1.2.3"
+    }
+
+    def "clientKey treats a blank forwarded header as absent"() {
+        given:
+        def req = request("GET", "/api/v1/x")
+        req.addHeader("X-Forwarded-For", "   ")
+        req.remoteAddr = "10.1.2.3"
+        expect:
+        FilterSupport.clientKey(req) == "ip:10.1.2.3"
+    }
+
+    def "escape returns empty for null"() {
+        expect:
+        FilterSupport.escape(null) == ""
     }
 }

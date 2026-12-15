@@ -2,7 +2,6 @@ package com.obsidiansecureshield.security;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.regex.Pattern;
 
@@ -66,7 +65,7 @@ public final class CardDataGuard {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(digest.digest(token.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException ex) {
+        } catch (Exception ex) {
             throw new IllegalStateException("SHA-256 is not available", ex);
         }
     }

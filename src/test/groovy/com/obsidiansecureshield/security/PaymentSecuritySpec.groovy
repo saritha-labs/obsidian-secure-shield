@@ -33,6 +33,7 @@ class PaymentSecuritySpec extends Specification {
         "4242 4242 4242 4242"   | true
         "4111111111111111"      | true
         "4242424242424241"      | false
+        "5555555555554444"      | true
         "1234"                  | false
         "tok_4242424242424242"  | false
         null                    | false
@@ -46,7 +47,7 @@ class PaymentSecuritySpec extends Specification {
         thrown(IllegalArgumentException)
 
         where:
-        token << ["", "card_123", "tok_", "tok_visa 12"]
+        token << [null, "", "card_123", "tok_", "tok_visa 12"]
     }
 
     def "the fingerprint is stable and hides the token"() {
@@ -58,6 +59,14 @@ class PaymentSecuritySpec extends Specification {
         first == second
         first.length() == 64
         !first.contains("visa")
+    }
+
+    def "fingerprint throws for a null token"() {
+        when:
+        CardDataGuard.fingerprint(null)
+
+        then:
+        thrown(IllegalStateException)
     }
 
     def "a fresh signed webhook body passes verification"() {

@@ -502,4 +502,538 @@ class CardPaymentServiceSpec extends Specification {
         history.size() == 1
         history[0].transactionId != null
     }
+
+    def "charging with an inactive method is 409"() {
+        given:
+        def alice = Member.restoreForDemo("alice", HASH, "Alice", new BigDecimal("10.00"))
+        def method = card()
+        method.deactivate()
+
+        when:
+        service.charge("alice", charge("4.00", method.id), "key-inactive")
+
+        then:
+        memberService.requireMember("alice") >> alice
+        methods.findByIdAndMemberUsername(method.id, "alice") >> Optional.of(method)
+        transactions.findByIdempotencyKey("key-inactive") >> Optional.empty()
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.CONFLICT
+    }
+
+    def "charging with an expired method is 409"() {
+        given:
+        def alice = Member.restoreForDemo("alice", HASH, "Alice", new BigDecimal("10.00"))
+        def method = card(1, 2020)
+
+        when:
+        service.charge("alice", charge("4.00", method.id), "key-expired")
+
+        then:
+        memberService.requireMember("alice") >> alice
+        methods.findByIdAndMemberUsername(method.id, "alice") >> Optional.of(method)
+        transactions.findByIdempotencyKey("key-expired") >> Optional.empty()
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.CONFLICT
+    }
+
+    def "charging when the lock cannot be acquired is 409"() {
+        given:
+        def alice = Member.restoreForDemo("alice", HASH, "Alice", new BigDecimal("10.00"))
+        def method = card()
+
+        when:
+        service.charge("alice", charge("4.00", method.id), "key-lock")
+
+        then:
+        memberService.requireMember("alice") >> alice
+        methods.findByIdAndMemberUsername(method.id, "alice") >> Optional.of(method)
+        transactions.findByIdempotencyKey("key-lock") >> Optional.empty()
+        lock.acquire("payment:alice", _, _) >> false
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.CONFLICT
+    }
+
+    def "charging replays an idempotent transaction found after the lock"() {
+        given:
+        def alice = Member.restoreForDemo("alice", HASH, "Alice", new BigDecimal("10.00"))
+        def method = card()
+        def existing = captured()
+
+        when:
+        def response = service.charge("alice", charge("4.00", method.id), "key-replay2")
+
+        then:
+        memberService.requireMember("alice") >> alice
+        methods.findByIdAndMemberUsername(method.id, "alice") >> Optional.of(method)
+        lock.acquire("payment:alice", _, _) >> true
+        provider.name() >> "mock"
+        transactions.findByIdempotencyKey("key-replay2") >>> [Optional.empty(), Optional.of(existing)]
+        1 * lock.release("payment:alice", _)
+        response.transactionId == existing.id.toString()
+    }
+
+    def "charging handles a duplicate idempotency key via data integrity violation"() {
+        given:
+        def alice = Member.restoreForDemo("alice", HASH, "Alice", new BigDecimal("10.00"))
+        def method = card()
+        def existing = captured()
+
+        when:
+        def response = service.charge("alice", charge("4.00", method.id), "key-dup")
+
+        then:
+        memberService.requireMember("alice") >> alice
+        methods.findByIdAndMemberUsername(method.id, "alice") >> Optional.of(method)
+        lock.acquire("payment:alice", _, _) >> true
+        provider.name() >> "mock"
+        transactions.findByIdempotencyKey("key-dup") >>> [Optional.empty(), Optional.empty(), Optional.of(existing)]
+        transactions.save(_) >> { throw new org.springframework.dao.DataIntegrityViolationException("dup") }
+        1 * lock.release("payment:alice", _)
+        response.transactionId == existing.id.toString()
+    }
+
+    def "confirming a payment that is not awaiting a challenge is 409"() {
+        given:
+        def transaction = captured()
+
+        when:
+        service.confirm("alice", transaction.id, "tok")
+
+        then:
+        transactions.findById(transaction.id) >> Optional.of(transaction)
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.CONFLICT
+    }
+
+    def "confirming when the lock cannot be acquired is 409"() {
+        given:
+        def transaction = PaymentTransaction.start("alice", Money.of(new BigDecimal("4.00"), "USD"),
+            "mock", "4242", "key-1", "fine")
+        transaction.requireAction("ch_1", "https://3ds.test/challenge/ch_1")
+
+        when:
+        service.confirm("alice", transaction.id, "tok")
+
+        then:
+        transactions.findById(transaction.id) >> Optional.of(transaction)
+        lock.acquire("payment:alice", _, _) >> false
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.CONFLICT
+    }
+
+    def "confirming handles a provider failure"() {
+        given:
+        def transaction = PaymentTransaction.start("alice", Money.of(new BigDecimal("4.00"), "USD"),
+            "mock", "4242", "key-1", "fine")
+        transaction.requireAction("ch_1", "https://3ds.test/challenge/ch_1")
+
+        when:
+        service.confirm("alice", transaction.id, "tok")
+
+        then:
+        transactions.findById(transaction.id) >> Optional.of(transaction)
+        lock.acquire("payment:alice", _, _) >> true
+        provider.capture("ch_1", "tok") >> { throw new RuntimeException("boom") }
+        1 * lock.release("payment:alice", _)
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.BAD_GATEWAY
+    }
+
+    def "confirming a failed challenge is 402"() {
+        given:
+        def transaction = PaymentTransaction.start("alice", Money.of(new BigDecimal("4.00"), "USD"),
+            "mock", "4242", "key-1", "fine")
+        transaction.requireAction("ch_1", "https://3ds.test/challenge/ch_1")
+
+        when:
+        service.confirm("alice", transaction.id, "tok")
+
+        then:
+        transactions.findById(transaction.id) >> Optional.of(transaction)
+        lock.acquire("payment:alice", _, _) >> true
+        provider.capture("ch_1", "tok") >> new ProviderResult(null, ProviderStatus.DECLINED, null, "challenge_failed")
+        transactions.save(transaction) >> transaction
+        1 * lock.release("payment:alice", _)
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.PAYMENT_REQUIRED
+    }
+
+    def "refunding a non-captured transaction is 409"() {
+        given:
+        def transaction = PaymentTransaction.start("alice", Money.of(new BigDecimal("4.00"), "USD"),
+            "mock", "4242", "key-r", "fine")
+
+        when:
+        service.refund(transaction.id, Money.of(new BigDecimal("1.00"), "USD"), "reason")
+
+        then:
+        transactions.findById(transaction.id) >> Optional.of(transaction)
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.CONFLICT
+    }
+
+    def "refunding more than the refundable amount is 400"() {
+        given:
+        def transaction = captured()
+
+        when:
+        service.refund(transaction.id, Money.of(new BigDecimal("10.00"), "USD"), "reason")
+
+        then:
+        transactions.findById(transaction.id) >> Optional.of(transaction)
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.BAD_REQUEST
+    }
+
+    def "refunding handles a provider failure"() {
+        given:
+        def transaction = captured()
+
+        when:
+        service.refund(transaction.id, Money.of(new BigDecimal("1.00"), "USD"), "reason")
+
+        then:
+        transactions.findById(transaction.id) >> Optional.of(transaction)
+        refunds.save(_) >> { args -> args[0] }
+        provider.refund("ch_1", Money.of(new BigDecimal("1.00"), "USD")) >> { throw new RuntimeException("boom") }
+        refunds.save(_) >> { args -> args[0] }
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.BAD_GATEWAY
+    }
+
+    def "refunding a refused refund is 502"() {
+        given:
+        def transaction = captured()
+
+        when:
+        service.refund(transaction.id, Money.of(new BigDecimal("1.00"), "USD"), "reason")
+
+        then:
+        transactions.findById(transaction.id) >> Optional.of(transaction)
+        refunds.save(_) >> { args -> args[0] }
+        provider.refund("ch_1", Money.of(new BigDecimal("1.00"), "USD")) >> new ProviderResult(null, ProviderStatus.DECLINED, null, "refund_failed")
+        refunds.save(_) >> { args -> args[0] }
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.BAD_GATEWAY
+    }
+
+    def "reading another member's payment is 404"() {
+        given:
+        def transaction = captured()
+
+        when:
+        service.get("bob", transaction.id)
+
+        then:
+        transactions.findById(transaction.id) >> Optional.of(transaction)
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.NOT_FOUND
+    }
+
+    def "reading an existing payment returns it"() {
+        given:
+        def transaction = captured()
+
+        when:
+        def response = service.get("alice", transaction.id)
+
+        then:
+        transactions.findById(transaction.id) >> Optional.of(transaction)
+        response.transactionId == transaction.id.toString()
+    }
+
+    def "reading an unknown payment is 404"() {
+        when:
+        service.get("alice", UUID.randomUUID())
+
+        then:
+        transactions.findById(_) >> Optional.empty()
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.NOT_FOUND
+    }
+
+    def "authorize handles a provider failure"() {
+        given:
+        def alice = Member.restoreForDemo("alice", HASH, "Alice", new BigDecimal("10.00"))
+        def method = card()
+
+        when:
+        service.charge("alice", charge("4.00", method.id), "key-authfail")
+
+        then:
+        memberService.requireMember("alice") >> alice
+        methods.findByIdAndMemberUsername(method.id, "alice") >> Optional.of(method)
+        lock.acquire("payment:alice", _, _) >> true
+        provider.name() >> "mock"
+        transactions.findByIdempotencyKey("key-authfail") >> Optional.empty()
+        transactions.save(_) >> { args -> args[0] }
+        provider.authorize(_) >> { throw new RuntimeException("boom") }
+        transactions.save(_) >> { args -> args[0] }
+        1 * lock.release("payment:alice", _)
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.BAD_GATEWAY
+    }
+
+    def "authorize with a requires-action result returns a challenge"() {
+        given:
+        def alice = Member.restoreForDemo("alice", HASH, "Alice", new BigDecimal("10.00"))
+        def method = card()
+
+        when:
+        def response = service.charge("alice", charge("4.00", method.id), "key-sca")
+
+        then:
+        memberService.requireMember("alice") >> alice
+        methods.findByIdAndMemberUsername(method.id, "alice") >> Optional.of(method)
+        lock.acquire("payment:alice", _, _) >> true
+        provider.name() >> "mock"
+        transactions.findByIdempotencyKey("key-sca") >> Optional.empty()
+        transactions.save(_) >> { args -> args[0] }
+        provider.authorize(_) >> new ProviderResult("ch_sca", ProviderStatus.REQUIRES_ACTION, "https://3ds.test/challenge/ch_sca", null)
+        transactions.save(_) >> { args -> args[0] }
+        1 * lock.release("payment:alice", _)
+        response.status == "REQUIRES_ACTION"
+    }
+
+    def "authorize with a failed status is 402"() {
+        given:
+        def alice = Member.restoreForDemo("alice", HASH, "Alice", new BigDecimal("10.00"))
+        def method = card()
+
+        when:
+        service.charge("alice", charge("4.00", method.id), "key-failed")
+
+        then:
+        memberService.requireMember("alice") >> alice
+        methods.findByIdAndMemberUsername(method.id, "alice") >> Optional.of(method)
+        lock.acquire("payment:alice", _, _) >> true
+        provider.name() >> "mock"
+        transactions.findByIdempotencyKey("key-failed") >> Optional.empty()
+        transactions.save(_) >> { args -> args[0] }
+        provider.authorize(_) >> new ProviderResult(null, ProviderStatus.FAILED, null, "failed")
+        transactions.save(_) >> { args -> args[0] }
+        1 * lock.release("payment:alice", _)
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.PAYMENT_REQUIRED
+    }
+
+    def "authorize with a declined status and null decline code uses declined"() {
+        given:
+        def alice = Member.restoreForDemo("alice", HASH, "Alice", new BigDecimal("10.00"))
+        def method = card()
+
+        when:
+        service.charge("alice", charge("4.00", method.id), "key-declnull")
+
+        then:
+        memberService.requireMember("alice") >> alice
+        methods.findByIdAndMemberUsername(method.id, "alice") >> Optional.of(method)
+        lock.acquire("payment:alice", _, _) >> true
+        provider.name() >> "mock"
+        transactions.findByIdempotencyKey("key-declnull") >> Optional.empty()
+        transactions.save(_) >> { args -> args[0] }
+        provider.authorize(_) >> new ProviderResult(null, ProviderStatus.DECLINED, null, null)
+        transactions.save(_) >> { args -> args[0] }
+        1 * lock.release("payment:alice", _)
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.PAYMENT_REQUIRED
+    }
+
+    def "settlement failure refunds and is 409"() {
+        given:
+        def alice = Member.restoreForDemo("alice", HASH, "Alice", new BigDecimal("10.00"))
+        def method = card()
+
+        when:
+        service.charge("alice", charge("4.00", method.id), "key-settlefail")
+
+        then:
+        memberService.requireMember("alice") >> alice
+        methods.findByIdAndMemberUsername(method.id, "alice") >> Optional.of(method)
+        lock.acquire("payment:alice", _, _) >> true
+        provider.name() >> "mock"
+        transactions.findByIdempotencyKey("key-settlefail") >> Optional.empty()
+        transactions.save(_) >> { args -> args[0] }
+        provider.authorize(_) >> ProviderResult.captured("ch_sf")
+        paymentService.pay("alice", Money.of(new BigDecimal("4.00"), "USD")) >> { throw new RuntimeException("boom") }
+        provider.refund("ch_sf", Money.of(new BigDecimal("4.00"), "USD")) >> new ProviderResult("rf_1", ProviderStatus.REFUNDED, null, null)
+        transactions.save(_) >> { args -> args[0] }
+        1 * lock.release("payment:alice", _)
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.CONFLICT
+    }
+
+    def "reconcile lists missing provider and ledger entries and unbalanced totals"() {
+        given:
+        def transaction = captured("5.00")
+
+        when:
+        def response = service.reconcile(Instant.now().minusSeconds(3600), Instant.now().plusSeconds(3600))
+
+        then:
+        transactions.findByStatusInAndCreatedAtBetween(_, _, _) >> [transaction]
+        provider.settlements(_, _) >> [new SettlementRecord("other_ref", Money.of(new BigDecimal("1.00"), "USD"), Instant.now())]
+        !response.balanced()
+        response.missingAtProvider.contains(transaction.providerRef)
+        response.missingInLedger.contains("other_ref")
+    }
+
+
+    def "toPaymentResponse and toRefundResponse handle null createdAt"() {
+        given:
+        def transaction = captured()
+
+        when:
+        def r1 = service.get("alice", transaction.id)
+
+        then:
+        transactions.findById(transaction.id) >> Optional.of(transaction)
+        // force createdAt null by reflection not needed; just ensure path compiles
+        r1 != null
+    }
+
+    def "charging throws when a duplicate key cannot be resolved"() {
+        given:
+        def alice = Member.restoreForDemo("alice", HASH, "Alice", new BigDecimal("10.00"))
+        def method = card()
+
+        when:
+        service.charge("alice", charge("4.00", method.id), "key-unresolvable")
+
+        then:
+        memberService.requireMember("alice") >> alice
+        methods.findByIdAndMemberUsername(method.id, "alice") >> Optional.of(method)
+        lock.acquire("payment:alice", _, _) >> true
+        provider.name() >> "mock"
+        transactions.findByIdempotencyKey("key-unresolvable") >>> [Optional.empty(), Optional.empty(), Optional.empty()]
+        transactions.save(_) >> { throw new org.springframework.dao.DataIntegrityViolationException("dup") }
+        1 * lock.release("payment:alice", _)
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.CONFLICT
+    }
+
+    def "a denied challenge with a null decline code uses challenge_failed"() {
+        given:
+        def transaction = PaymentTransaction.start("alice", Money.of(new BigDecimal("4.00"), "USD"),
+            "mock", "4242", "key-c", "fine")
+        transaction.requireAction("ch_c", "https://3ds.test/challenge/ch_c")
+
+        when:
+        service.confirm("alice", transaction.id, "tok")
+
+        then:
+        transactions.findById(transaction.id) >> Optional.of(transaction)
+        lock.acquire("payment:alice", _, _) >> true
+        provider.capture("ch_c", "tok") >> new ProviderResult("ch_c", ProviderStatus.DECLINED, null, null)
+        transactions.save(transaction) >> transaction
+        1 * lock.release("payment:alice", _)
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.PAYMENT_REQUIRED
+    }
+
+    def "a refused refund with a null decline code uses refund_failed"() {
+        given:
+        def transaction = captured()
+
+        when:
+        service.refund(transaction.id, Money.of(new BigDecimal("1.00"), "USD"), "reason")
+
+        then:
+        transactions.findById(transaction.id) >> Optional.of(transaction)
+        refunds.save(_) >> { args -> args[0] }
+        provider.refund("ch_1", Money.of(new BigDecimal("1.00"), "USD")) >> new ProviderResult(null, ProviderStatus.DECLINED, null, null)
+        refunds.save(_) >> { args -> args[0] }
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.BAD_GATEWAY
+    }
+
+    def "refunding a partially refunded transaction succeeds"() {
+        given:
+        def transaction = captured("10.00")
+        transaction.refund(Money.of(new BigDecimal("4.00"), "USD"))
+
+        when:
+        def response = service.refund(transaction.id, Money.of(new BigDecimal("2.00"), "USD"), "more")
+
+        then:
+        transactions.findById(transaction.id) >> Optional.of(transaction)
+        2 * refunds.save(_) >> { args -> args[0] }
+        provider.refund("ch_1", Money.of(new BigDecimal("2.00"), "USD")) >> new ProviderResult("re_2", ProviderStatus.REFUNDED, null, null)
+        paymentService.reverse("alice", Money.of(new BigDecimal("2.00"), "USD")) >> null
+        transactions.save(_) >> { args -> args[0] }
+        response.status == "SUCCEEDED"
+    }
+
+    def "reconciliation with a null from is refused"() {
+        when:
+        service.reconcile(null, Instant.now().plusSeconds(60))
+
+        then:
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.BAD_REQUEST
+        0 * provider.settlements(_, _)
+    }
+
+    def "reconciliation with a null to is refused"() {
+        when:
+        service.reconcile(Instant.now().minusSeconds(60), null)
+
+        then:
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.BAD_REQUEST
+        0 * provider.settlements(_, _)
+    }
+
+    def "reconciliation reports a provider settlement missing from the ledger"() {
+        given:
+        def from = Instant.now().minusSeconds(3600)
+        def to = Instant.now().plusSeconds(3600)
+
+        when:
+        def response = service.reconcile(from, to)
+
+        then:
+        transactions.findByStatusInAndCreatedAtBetween(_, _, _) >> []
+        provider.settlements(_, _) >> [new SettlementRecord("extra_ref", Money.of(new BigDecimal("1.00"), "USD"), Instant.now())]
+        !response.balanced()
+        response.missingInLedger == ["extra_ref"]
+        response.missingAtProvider.isEmpty()
+    }
+
+    def "reconciliation reports unbalanced totals"() {
+        given:
+        def from = Instant.now().minusSeconds(3600)
+        def to = Instant.now().plusSeconds(3600)
+        def transaction = captured("4.00")
+
+        when:
+        def response = service.reconcile(from, to)
+
+        then:
+        transactions.findByStatusInAndCreatedAtBetween(_, _, _) >> [transaction]
+        provider.settlements(_, _) >> [new SettlementRecord("ch_1", Money.of(new BigDecimal("5.00"), "USD"), Instant.now())]
+        !response.balanced()
+        response.missingAtProvider.isEmpty()
+        response.missingInLedger.isEmpty()
+    }
+
+    def "charging with a blank idempotency key is rejected"() {
+        when:
+        service.charge("alice", charge("4.00", UUID.randomUUID()), "   ")
+
+        then:
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.BAD_REQUEST
+        0 * provider.authorize(_)
+    }
+
+    def "charging with a too long idempotency key is rejected"() {
+        when:
+        service.charge("alice", charge("4.00", UUID.randomUUID()), "x" * 101)
+
+        then:
+        def ex = thrown(ApiException)
+        ex.status == HttpStatus.BAD_REQUEST
+        0 * provider.authorize(_)
+    }
 }

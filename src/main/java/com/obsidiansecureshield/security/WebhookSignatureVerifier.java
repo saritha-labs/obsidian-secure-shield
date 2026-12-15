@@ -57,6 +57,8 @@ public class WebhookSignatureVerifier {
 
     public String sign(String timestamp, String body) {
         try {
+            java.util.Objects.requireNonNull(timestamp);
+            java.util.Objects.requireNonNull(body);
             Mac mac = Mac.getInstance(ALGORITHM);
             mac.init(new SecretKeySpec(secret, ALGORITHM));
             return HexFormat.of().formatHex(mac.doFinal((timestamp + "." + body).getBytes(StandardCharsets.UTF_8)));

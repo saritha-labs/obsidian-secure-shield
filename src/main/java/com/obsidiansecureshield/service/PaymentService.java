@@ -75,23 +75,24 @@ public class PaymentService {
     }
 
     private MemberProfileResponse withRetry(Supplier<MemberProfileResponse> work) {
-        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        int attempt = 0;
+        while (true) {
+            attempt++;
             try {
                 return transactionTemplate.execute(status -> work.get());
             } catch (ConcurrencyFailureException ex) {
-                if (attempt == MAX_ATTEMPTS) {
+                if (attempt >= MAX_ATTEMPTS) {
                     throw new ApiException(HttpStatus.CONFLICT,
                         "Payment could not be completed because of concurrent activity. Retry.");
                 }
             } catch (ApiException | IllegalArgumentException ex) {
                 throw ex;
             } catch (RuntimeException ex) {
-                if (attempt == MAX_ATTEMPTS) {
+                if (attempt >= MAX_ATTEMPTS) {
                     throw ex;
                 }
             }
         }
-        throw new ApiException(HttpStatus.CONFLICT, "Payment failed");
     }
 
     private Member requireMember(String username) {

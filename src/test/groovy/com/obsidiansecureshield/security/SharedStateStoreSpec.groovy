@@ -52,4 +52,21 @@ class SharedStateStoreSpec extends Specification {
         then:
         store.increment("fail:alice", Duration.ofMinutes(1)) == 1
     }
+
+    def "increment treats a non-numeric stored value as a fresh counter"() {
+        given:
+        store.put("bad:alice", "not-a-number", Duration.ofMinutes(1))
+
+        expect:
+        store.increment("bad:alice", Duration.ofMinutes(1)) == 1
+    }
+
+    def "putIfAbsent overwrites an expired entry"() {
+        given:
+        store.put("exp:key", "old", Duration.ZERO)
+
+        expect:
+        store.putIfAbsent("exp:key", "new", Duration.ofMinutes(1))
+        store.get("exp:key").get() == "new"
+    }
 }

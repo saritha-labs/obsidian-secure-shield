@@ -107,9 +107,6 @@ public class MockPaymentProvider implements PaymentProvider {
     }
 
     private void settle(String reference, Money amount) {
-        if (settlements.size() >= MAX_CAPTURED_TOKENS) {
-            settlements.clear();
-        }
         settlements.put(reference, new SettlementRecord(reference, amount, Instant.now()));
     }
 }

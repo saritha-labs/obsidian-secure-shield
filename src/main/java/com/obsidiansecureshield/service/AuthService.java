@@ -48,7 +48,9 @@ public class AuthService {
         loginAttemptService.rejectIfLocked(request.username());
         Member member = memberRepository.findByUsername(request.username()).orElse(null);
         if (member == null || !passwordEncoder.matches(request.password(), member.getPasswordHash())) {
-            handleFailedLogin(request.username(), member);
+            int remaining = recordFailedLogin(request.username(), member);
+            throw new ApiException(HttpStatus.UNAUTHORIZED,
+                "Invalid credentials. Attempts left: " + remaining);
         }
         if (member.getStatus() != com.obsidiansecureshield.domain.MembershipStatus.ACTIVE) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Account is suspended");
@@ -58,7 +60,9 @@ public class AuthService {
                 throw new ApiException(HttpStatus.UNAUTHORIZED, "MFA code required");
             }
             if (!totpService.verify(member.getMfaSecret(), request.totpCode())) {
-                handleFailedLogin(request.username(), member);
+                int remaining = recordFailedLogin(request.username(), member);
+                throw new ApiException(HttpStatus.UNAUTHORIZED,
+                    "Invalid credentials. Attempts left: " + remaining);
             }
         }
         loginAttemptService.reset(request.username());
@@ -86,7 +90,7 @@ public class AuthService {
         auditService.record("LOGOUT", accessToken.getSubject(), accessToken.getSubject());
     }
 
-    private void handleFailedLogin(String username, Member member) {
+    private int recordFailedLogin(String username, Member member) {
         boolean thresholdReached = loginAttemptService.recordFailure(username);
         if (thresholdReached && member != null) {
             member.suspend("LOCKOUT: too many failed login attempts");
@@ -95,7 +99,6 @@ public class AuthService {
                 member.getId(), "too many failed logins", Instant.now()));
         }
         auditService.record("LOGIN_FAILURE", username, username);
-        throw new ApiException(HttpStatus.UNAUTHORIZED,
-            "Invalid credentials. Attempts left: " + loginAttemptService.remainingAttempts(username));
+        return loginAttemptService.remainingAttempts(username);
     }
 }

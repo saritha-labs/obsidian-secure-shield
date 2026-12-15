@@ -58,4 +58,12 @@ class TotpAndRateLimiterSpec extends Specification {
         !second.allowed()
         second.retryAfterSeconds() >= 1
     }
+
+    def "a limiter with zero capacity uses a one second window"() {
+        given:
+        def limiter = new SharedRateLimiter(new InMemorySharedStateStore(), 0, 1)
+
+        expect:
+        limiter.acquire("client").retryAfterSeconds() >= 1
+    }
 }

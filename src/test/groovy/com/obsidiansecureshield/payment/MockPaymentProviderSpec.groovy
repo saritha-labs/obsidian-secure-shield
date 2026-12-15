@@ -66,7 +66,13 @@ class MockPaymentProviderSpec extends Specification {
         missing.status.value() == 402
 
         when:
-        def denied = provider.capture(reference, "denied-by-user")
+        provider.capture(reference, " ")
+
+        then:
+        thrown(ApiException)
+
+        when:
+        def denied = provider.capture(provider.authorize(command("tok_visa_005b", "60.00")).reference(), "denied-by-user")
 
         then:
         denied.status() == ProviderStatus.DECLINED
@@ -120,5 +126,6 @@ class MockPaymentProviderSpec extends Specification {
 
         expect:
         provider.settlements(Instant.now().plusSeconds(3600), Instant.now().plusSeconds(7200)).isEmpty()
+        provider.settlements(Instant.now().minusSeconds(7200), Instant.now().minusSeconds(3600)).isEmpty()
     }
 }

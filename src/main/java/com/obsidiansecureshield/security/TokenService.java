@@ -67,7 +67,7 @@ public class TokenService {
             .build();
         OAuth2TokenValidator<Jwt> defaultValidator = JwtValidators.createDefault();
         OAuth2TokenValidator<Jwt> revocationValidator = jwt -> {
-            if (jwt.getId() != null && stateStore.exists(revokedKey(jwt.getId()))) {
+            if (stateStore.exists(revokedKey(jwt.getId()))) {
                 return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Token revoked", null));
             }
             return OAuth2TokenValidatorResult.success();

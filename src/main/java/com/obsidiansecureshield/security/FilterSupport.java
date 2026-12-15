@@ -43,7 +43,7 @@ final class FilterSupport {
         return "ip:" + request.getRemoteAddr();
     }
 
-    private static String escape(String value) {
+    static String escape(String value) {
         if (value == null) {
             return "";
         }

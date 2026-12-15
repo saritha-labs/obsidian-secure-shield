@@ -260,6 +260,19 @@ class ControllerLayerSpec extends Specification {
         result.returned()
     }
 
+    def "loan controller marks admins as staff on return"() {
+        given:
+        def id = UUID.randomUUID()
+        def loan = new LoanResponse(id, "Book", Instant.now(), LocalDate.now(), true)
+
+        when:
+        def result = loanController.returnCopy(id, authentication("admin", "ROLE_ADMIN"))
+
+        then:
+        1 * loanService.returnCopy(id, "admin", true) >> loan
+        result.returned()
+    }
+
     def "admin controller clamps the audit limit"() {
         given:
         def entries = [new AuditEntry(Instant.now(), "corr", "admin", "LOGIN", "admin")]
