@@ -45,6 +45,10 @@ body::before {
   background-size: 40px 40px;
   mask-image: radial-gradient(ellipse at center, black 40%, transparent 85%);
 }
+.starfield {
+  position: fixed; inset: 0; z-index: -4;
+  width: 100%; height: 100%;
+}
 .bg-gradient {
   position: fixed; inset: 0; z-index: -3;
   background:
@@ -134,6 +138,7 @@ body::before {
 }
 .card {
   background: var(--panel); border: 1px solid var(--panel-border); border-radius: 14px;
+  opacity: 0; transform: translateY(14px); animation: fadeUp 0.6s ease forwards;
   padding: 18px 20px; text-decoration: none; color: var(--text);
   transition: transform 0.25s, box-shadow 0.25s, border-color 0.25s;
   display: block;
@@ -141,6 +146,14 @@ body::before {
 .card:hover { transform: translateY(-4px); box-shadow: 0 0 28px rgba(0,245,255,0.25); border-color: var(--accent); }
 .card .card-title { font-weight: 700; color: var(--accent); letter-spacing: 0.05em; text-transform: uppercase; font-size: 0.95rem; }
 .card .card-desc { color: var(--muted); font-size: 0.9rem; margin-top: 6px; }
+.card:nth-child(1){animation-delay:.05s}
+.card:nth-child(2){animation-delay:.1s}
+.card:nth-child(3){animation-delay:.15s}
+.card:nth-child(4){animation-delay:.2s}
+.card:nth-child(5){animation-delay:.25s}
+.card:nth-child(6){animation-delay:.3s}
+.card:nth-child(7){animation-delay:.35s}
+.card:nth-child(8){animation-delay:.4s}
 
 .site-footer {
   text-align: center; color: var(--muted); padding: 32px 0 48px; font-size: 0.85rem; letter-spacing: 0.04em;
