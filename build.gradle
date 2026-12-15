@@ -23,7 +23,7 @@ repositories {
 }
 
 ext {
-    resilience4jVersion = '2.2.0'
+    resilience4jVersion = '2.4.0'
     archunitVersion = '1.3.0'
 }
 
