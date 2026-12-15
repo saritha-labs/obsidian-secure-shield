@@ -1,5 +1,5 @@
-title: obsidian-secure-shield
-description: Security showcase API
+title: Security Showcase for a Spring Boot API
+description: A working Spring Boot 3.4 API that shows how to build security in
 theme: jekyll-theme-cayman
 show_downloads: false
 github:

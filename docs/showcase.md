@@ -1,4 +1,4 @@
-# obsidian-secure-shield — security showcase
+# Security Showcase for a Spring Boot API
 
 A working Spring Boot 3.4 / Java 21 API that shows **how to build security in**, not
 just how to describe it. Every control has code and a test that proves it fails
@@ -9,9 +9,9 @@ each control protects a real object instead of a toy.
 
 > This page is the short tour, and it includes real terminal output and JaCoCo
 > screenshots. The reference material is in
-> [README.md](https://github.com/saritha-labs/obsidian-secure-shield/blob/main/README.md), [SECURITY-MATRIX.md](SECURITY-MATRIX.md),
-> [OWASP-API-TOP10.md](OWASP-API-TOP10.md) and
-> [PAYMENT-SECURITY.md](PAYMENT-SECURITY.md).
+> [README.md](https://github.com/saritha-labs/obsidian-secure-shield/blob/main/README.md), [Security matrix](SECURITY-MATRIX.html),
+> [OWASP API Top 10 mapping](OWASP-API-TOP10.html) and
+> [Payment security](PAYMENT-SECURITY.html).
 
 ---
 
