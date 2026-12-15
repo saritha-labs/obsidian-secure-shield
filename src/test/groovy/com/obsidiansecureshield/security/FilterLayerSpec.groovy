@@ -249,4 +249,26 @@ class FilterLayerSpec extends Specification {
         res.contentAsString.contains("corr-12345678")
         res.contentAsString.contains("no \\\"access\\\"")
     }
+
+    def "writeProblem handles missing correlation id and trace id"() {
+        given:
+        def req = request("GET", "/api/v1/y")
+        def res = new MockHttpServletResponse()
+
+        when:
+        FilterSupport.writeProblem(req, res, 400, "Bad", "line1\nline2\r")
+
+        then:
+        res.status == 400
+        res.contentAsString.contains("\"correlationId\":\"\"")
+        res.contentAsString.contains("\"traceId\":\"\"")
+    }
+
+    def "clientKey falls back to remote address when no api key or forwarded"() {
+        given:
+        def req = request("GET", "/api/v1/x")
+        req.remoteAddr = "10.1.2.3"
+        expect:
+        FilterSupport.clientKey(req) == "ip:10.1.2.3"
+    }
 }

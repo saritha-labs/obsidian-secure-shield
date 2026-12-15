@@ -9,12 +9,16 @@ class MaskingSpec extends Specification {
         Masking.maskGovernmentId("AB1234567") == "*****4567"
         Masking.maskGovernmentId(null) == null
         Masking.maskGovernmentId("  ") == null
+        Masking.maskGovernmentId("abc") == "abc"
+        Masking.maskGovernmentId("abcd") == "abcd"
     }
 
     def "phone numbers keep only the last four digits"() {
         expect:
         Masking.maskPhone("+15550101234") == "***-***-1234"
         Masking.maskPhone(null) == null
+        Masking.maskPhone("  ") == null
+        Masking.maskPhone("ab") == "***-***-ab"
     }
 
     def "email keeps the first letter and the domain"() {
@@ -28,5 +32,7 @@ class MaskingSpec extends Specification {
         expect:
         Masking.redactSecret("super-secret") == "***REDACTED***"
         Masking.redactSecret("") == null
+        Masking.redactSecret(null) == null
+        Masking.redactSecret("   ") == null
     }
 }
