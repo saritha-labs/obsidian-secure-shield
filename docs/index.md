@@ -21,8 +21,8 @@ closed.
 ## Reference and evidence
 
 <div class="card-grid">
-  <a class="card" href="openapi.yaml"><div class="card-title">API Contract</div><div class="card-desc">OpenAPI spec served by the app.</div></a>
-  <a class="card" href="sql/rls.sql"><div class="card-title">Row-Level Security</div><div class="card-desc">PostgreSQL RLS sample policy.</div></a>
+  <a class="card" href="https://github.com/saritha-labs/obsidian-secure-shield/blob/main/docs/openapi.yaml"><div class="card-title">API Contract</div><div class="card-desc">OpenAPI spec on GitHub.</div></a>
+  <a class="card" href="https://github.com/saritha-labs/obsidian-secure-shield/blob/main/docs/sql/rls.sql"><div class="card-title">Row-Level Security</div><div class="card-desc">PostgreSQL RLS sample on GitHub.</div></a>
   <a class="card" href="evidence/rate-limit-429.txt"><div class="card-title">Rate Limit 429</div><div class="card-desc">Captured burst and Retry-After.</div></a>
   <a class="card" href="evidence/trace-id.log"><div class="card-title">Trace Id Log</div><div class="card-desc">Correlation and trace ids in logs.</div></a>
   <a class="card" href="evidence/payment-flow.txt"><div class="card-title">Payment Flow</div><div class="card-desc">Full card payment run capture.</div></a>
