@@ -1,6 +1,9 @@
 title: Security Showcase for a Spring Boot API
 description: A working Spring Boot 3.4 API that shows how to build security in
-theme: jekyll-theme-cayman
-show_downloads: false
-github:
-  repository_url: https://github.com/saritha-labs/obsidian-secure-shield
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default
+plugins:
+  - jekyll-seo-tag

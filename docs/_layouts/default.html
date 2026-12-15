@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ page.title | default: site.title }}</title>
+  <meta name="description" content="{{ page.description | default: site.description }}">
+  <link rel="stylesheet" href="{{ '/assets/css/custom.css' | relative_url }}">
+  {% seo %}
+</head>
+<body>
+  <div class="bg-gradient"></div>
+  <header class="site-header">
+    <nav class="nav container">
+      <a class="brand" href="{{ '/' | relative_url }}">
+        <span class="brand-mark">🛡️</span>
+        <span class="brand-text">Security Showcase</span>
+      </a>
+      <div class="nav-links">
+        <a href="{{ '/showcase.html' | relative_url }}">Tour</a>
+        <a href="{{ '/SECURITY-MATRIX.html' | relative_url }}">Matrix</a>
+        <a href="{{ '/OWASP-API-TOP10.html' | relative_url }}">OWASP</a>
+        <a href="{{ '/PAYMENT-SECURITY.html' | relative_url }}">Payments</a>
+        <a href="https://github.com/saritha-labs/obsidian-secure-shield" target="_blank" rel="noopener">GitHub</a>
+        <button id="theme-toggle" class="theme-toggle" aria-label="Toggle theme">🌙</button>
+      </div>
+    </nav>
+  </header>
+
+  <main id="content" class="container">
+    <section class="hero reveal">
+      <h1>{{ page.title | default: site.title }}</h1>
+      <p class="hero-sub">{{ site.description }}</p>
+    </section>
+    <article class="content reveal">
+      {{ content }}
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>Built as a reference for secure API design. Every claim maps to a file or a test.</p>
+      <p><a href="https://github.com/saritha-labs/obsidian-secure-shield">View on GitHub</a></p>
+    </div>
+  </footer>
+
+  <button id="to-top" class="to-top" aria-label="Back to top">↑</button>
+  <script src="{{ '/assets/js/main.js' | relative_url }}"></script>
+</body>
+</html>
