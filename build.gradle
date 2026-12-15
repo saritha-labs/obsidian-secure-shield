@@ -163,8 +163,8 @@ tasks.named('jacocoTestReport') {
 
 tasks.register('integrationTest', Test) {
     useJUnitPlatform()
-    testClassesDirs = sourceSets.integrationTest.output.classesDirs
-    classpath = sourceSets.integrationTest.runtimeClasspath
+    testClassesDirs = sourceSets.integrationTest.output.classesDirs + sourceSets.test.output.classesDirs
+    classpath = sourceSets.integrationTest.runtimeClasspath + sourceSets.test.runtimeClasspath
     dependsOn test
     finalizedBy 'integrationTestReport'
 }
@@ -175,7 +175,7 @@ tasks.register('integrationTestReport', JacocoReport) {
         fileTree(dir: it, exclude: ['**/dto/**', '**/domain/**', '**/model/**', '**/entity/**', '**/enums/**', '**/ShieldApplication.class', '**/HttpPaymentProvider.class'])
     }))
     sourceDirectories.setFrom(files(sourceSets.main.allSource.srcDirs))
-    executionData.setFrom(files(layout.buildDirectory.file('jacoco/test.exec'), layout.buildDirectory.file('jacoco/integrationTest.exec')))
+    executionData.setFrom(files(layout.buildDirectory.file('jacoco/integrationTest.exec')))
     reports {
         xml.required.set(true)
         html.required.set(true)
