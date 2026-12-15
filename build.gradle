@@ -104,6 +104,58 @@ jacocoTestReport {
     }))
 }
 
+tasks.named('jacocoTestCoverageVerification') {
+    dependsOn test, 'integrationTest'
+    violationRules {
+        rule {
+            limit {
+                counter = 'LINE'
+                value = 'COVEREDRATIO'
+                minimum = 1.0
+            }
+        }
+        rule {
+            limit {
+                counter = 'INSTRUCTION'
+                value = 'COVEREDRATIO'
+                minimum = 1.0
+            }
+        }
+        rule {
+            limit {
+                counter = 'BRANCH'
+                value = 'COVEREDRATIO'
+                minimum = 1.0
+            }
+        }
+        rule {
+            limit {
+                counter = 'COMPLEXITY'
+                value = 'COVEREDRATIO'
+                minimum = 1.0
+            }
+        }
+        rule {
+            limit {
+                counter = 'METHOD'
+                value = 'COVEREDRATIO'
+                minimum = 1.0
+            }
+        }
+        rule {
+            limit {
+                counter = 'CLASS'
+                value = 'COVEREDRATIO'
+                minimum = 1.0
+            }
+        }
+    }
+    classDirectories.setFrom(files(classDirectories.files.collect {
+        fileTree(dir: it, exclude: ['**/dto/**', '**/domain/**', '**/model/**', '**/entity/**', '**/enums/**'])
+    }))
+    executionData.setFrom(files(layout.buildDirectory.file('jacoco/test.exec'), layout.buildDirectory.file('jacoco/integrationTest.exec')))
+}
+
 tasks.named('test') {
     finalizedBy jacocoTestReport
 }
@@ -156,7 +208,7 @@ tasks.named('checkstyleIntegrationTest') {
 }
 
 tasks.named('check') {
-    dependsOn('checkstyleMain', jacocoTestReport)
+    dependsOn('checkstyleMain', jacocoTestReport, 'integrationTest', 'jacocoTestCoverageVerification')
 }
 
 // Architecture rules run as unit tests (see architecture/ArchitectureSpec).
