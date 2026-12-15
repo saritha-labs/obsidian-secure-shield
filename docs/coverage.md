@@ -18,8 +18,8 @@ Domain objects and DTOs are excluded from the measurement.
 
 ## Current measured values
 
-The gate is configured but not yet green. The latest run reported roughly 90%
-lines and instructions, 70% branches, 80% complexity, 90% methods, and 90%
+The gate is configured but not yet green. The latest run reported roughly 75%
+instructions, 80% lines, 72% branches, 80% complexity, 85% methods, and 85%
 classes. About 33 classes still have uncovered branches or lines. The CI build
 fails until those gaps are closed.
 
