@@ -34,7 +34,10 @@ body {
   line-height: 1.65;
   min-height: 100vh;
   overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
 }
+main { flex: 1 0 auto; }
 /* grid overlay */
 body::before {
   content: "";
