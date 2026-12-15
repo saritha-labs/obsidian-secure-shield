@@ -9,9 +9,9 @@ each control protects a real object instead of a toy.
 
 > This page is the short tour, and it includes real terminal output and JaCoCo
 > screenshots. The reference material is in
-> [README.md](README.md), [docs/SECURITY-MATRIX.md](docs/SECURITY-MATRIX.md),
-> [docs/OWASP-API-TOP10.md](docs/OWASP-API-TOP10.md) and
-> [docs/PAYMENT-SECURITY.md](docs/PAYMENT-SECURITY.md).
+> [README.md](https://github.com/saritha-labs/obsidian-secure-shield/blob/main/README.md), [SECURITY-MATRIX.md](SECURITY-MATRIX.md),
+> [OWASP-API-TOP10.md](OWASP-API-TOP10.md) and
+> [PAYMENT-SECURITY.md](PAYMENT-SECURITY.md).
 
 ---
 
@@ -73,7 +73,7 @@ This is the shape of the work. Each row is a real attack and the code that stops
 - Parameterized JPA and native queries only.
 - Soft delete plus GDPR erasure, which anonymizes instead of leaving a ghost row.
 - Flyway is the only schema source; Hibernate validates and never alters.
-- Sample row-level security policy for PostgreSQL in `docs/sql/rls.sql`.
+- Sample row-level security policy for PostgreSQL in `sql/rls.sql`.
 
 ### 3. Domain
 
@@ -184,7 +184,7 @@ What this shows:
   trace id. A support ticket can point at one trace.
 
 A few repeated security headers are left out of this excerpt. The full capture is
-in [docs/evidence/rate-limit-429.txt](docs/evidence/rate-limit-429.txt).
+in [docs/evidence/rate-limit-429.txt](evidence/rate-limit-429.txt).
 
 ### 2. The trace id reaches the log
 
@@ -201,18 +201,18 @@ are in the audit trail, and the correlation id ties each log line to the request
 that caused it. The same trace id also goes to an OTLP collector when
 `SHIELD_OTLP_ENABLED=true`.
 
-Full capture: [docs/evidence/trace-id.log](docs/evidence/trace-id.log).
+Full capture: [docs/evidence/trace-id.log](evidence/trace-id.log).
 
 ### 3. Coverage is measured, not claimed
 
 JaCoCo, unit suite — total 78.5% lines, 72.0% branches; the `security` package
 sits at 82% / 77%:
 
-![JaCoCo unit coverage report](docs/img/jacoco-unit.png)
+![JaCoCo unit coverage report](img/jacoco-unit.png)
 
 JaCoCo, integration suite — total 80.1% lines, 58.0% branches:
 
-![JaCoCo integration coverage report](docs/img/jacoco-integration.png)
+![JaCoCo integration coverage report](img/jacoco-integration.png)
 
 Both images are screenshots of `build/reports/jacoco/test/html/index.html` and
 `build/reports/jacoco/integrationTestReport/html/index.html` after
@@ -226,7 +226,7 @@ A full card payment run on a live instance, captured frame by frame. The SCA
 threshold was lowered to `1.00` for the demo, so the `4.00` charge triggers
 3-D Secure.
 
-![Live payment flow demo](docs/img/demo-flow.gif)
+![Live payment flow demo](img/demo-flow.gif)
 
 The flow is: login as `alice` and `admin`, tokenize a card with a provider token,
 charge `4.00 USD` (returns `REQUIRES_ACTION` with a challenge URL), replay the
@@ -235,7 +235,7 @@ same idempotency key (same payment, no second charge), complete the challenge
 (`400 Bad Request`).
 
 The full request and response bodies are in
-[docs/evidence/payment-flow.txt](docs/evidence/payment-flow.txt). You can replay
+[docs/evidence/payment-flow.txt](evidence/payment-flow.txt). You can replay
 the whole thing with `./scripts/live-flow.sh`.
 
 ---

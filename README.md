@@ -9,7 +9,7 @@ integration-test source set driven by `WebTestClient`/`MockMvc`.
 The domain is a small library system so each control protects a real object:
 member PII, fines, loans and staff roles.
 
-**Short security tour: [SECURITY-SHOWCASE.md](SECURITY-SHOWCASE.md).**
+**Short security tour: [docs/showcase.md](docs/showcase.md).**
 
 ## Project structure
 
