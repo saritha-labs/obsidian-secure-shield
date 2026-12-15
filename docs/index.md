@@ -8,29 +8,28 @@ A working Spring Boot 3.4 / Java 21 API that shows **how to build security in**,
 just how to describe it. Every control has code and a test that proves it fails
 closed.
 
-The domain is a small library system (members, PII, fines, loans, staff roles), so
-each control protects a real object instead of a toy.
+## Explore the features
 
-## Start here
+<div class="card-grid">
+  <a class="card" href="features.html"><div class="card-title">Features & Integration</div><div class="card-desc">All security features and where they live in the code.</div></a>
+  <a class="card" href="showcase.html"><div class="card-title">Security Tour</div><div class="card-desc">Threat to control to proof, plus seven layers.</div></a>
+  <a class="card" href="SECURITY-MATRIX.html"><div class="card-title">Security Matrix</div><div class="card-desc">Full control list with status and gaps.</div></a>
+  <a class="card" href="OWASP-API-TOP10.html"><div class="card-title">OWASP API Top 10</div><div class="card-desc">Mapping of each OWASP risk to a control.</div></a>
+  <a class="card" href="PAYMENT-SECURITY.html"><div class="card-title">Payment Security</div><div class="card-desc">Token-only cards, SCA, webhooks, refunds.</div></a>
+</div>
 
-- [Security tour (showcase)](showcase.html)
-- [Security matrix](SECURITY-MATRIX.html)
-- [OWASP API Top 10 mapping](OWASP-API-TOP10.html)
-- [Payment security](PAYMENT-SECURITY.html)
+## Reference and evidence
 
-## Reference
-
-- [API contract (OpenAPI)](openapi.yaml)
-- [Row-level security sample](sql/rls.sql)
-- [Evidence captures](evidence/rate-limit-429.txt)
-- [Trace id log](evidence/trace-id.log)
-- [Payment flow capture](evidence/payment-flow.txt)
-
-## Images
-
-- [JaCoCo unit coverage](img/jacoco-unit.png)
-- [JaCoCo integration coverage](img/jacoco-integration.png)
-- [Live payment flow demo](img/demo-flow.gif)
+<div class="card-grid">
+  <a class="card" href="openapi.yaml"><div class="card-title">API Contract</div><div class="card-desc">OpenAPI spec served by the app.</div></a>
+  <a class="card" href="sql/rls.sql"><div class="card-title">Row-Level Security</div><div class="card-desc">PostgreSQL RLS sample policy.</div></a>
+  <a class="card" href="evidence/rate-limit-429.txt"><div class="card-title">Rate Limit 429</div><div class="card-desc">Captured burst and Retry-After.</div></a>
+  <a class="card" href="evidence/trace-id.log"><div class="card-title">Trace Id Log</div><div class="card-desc">Correlation and trace ids in logs.</div></a>
+  <a class="card" href="evidence/payment-flow.txt"><div class="card-title">Payment Flow</div><div class="card-desc">Full card payment run capture.</div></a>
+  <a class="card" href="img/jacoco-unit.png"><div class="card-title">JaCoCo Unit</div><div class="card-desc">Unit coverage report screenshot.</div></a>
+  <a class="card" href="img/jacoco-integration.png"><div class="card-title">JaCoCo Integration</div><div class="card-desc">Integration coverage report screenshot.</div></a>
+  <a class="card" href="img/demo-flow.gif"><div class="card-title">Live Payment Demo</div><div class="card-desc">Animated payment flow.</div></a>
+</div>
 
 Source code and build instructions:
 [GitHub repository](https://github.com/saritha-labs/obsidian-secure-shield).
