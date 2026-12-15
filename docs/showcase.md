@@ -184,7 +184,7 @@ What this shows:
   trace id. A support ticket can point at one trace.
 
 A few repeated security headers are left out of this excerpt. The full capture is
-in [docs/evidence/rate-limit-429.txt](evidence/rate-limit-429.txt).
+in [docs/evidence/rate-limit-429.html](evidence/rate-limit-429.html).
 
 ### 2. The trace id reaches the log
 
@@ -201,7 +201,7 @@ are in the audit trail, and the correlation id ties each log line to the request
 that caused it. The same trace id also goes to an OTLP collector when
 `SHIELD_OTLP_ENABLED=true`.
 
-Full capture: [docs/evidence/trace-id.log](evidence/trace-id.log).
+Full capture: [docs/evidence/trace-id.html](evidence/trace-id.html).
 
 ### 3. Coverage is measured, not claimed
 
@@ -235,7 +235,7 @@ same idempotency key (same payment, no second charge), complete the challenge
 (`400 Bad Request`).
 
 The full request and response bodies are in
-[docs/evidence/payment-flow.txt](evidence/payment-flow.txt). You can replay
+[docs/evidence/payment-flow.html](evidence/payment-flow.html). You can replay
 the whole thing with `./scripts/live-flow.sh`.
 
 ---
